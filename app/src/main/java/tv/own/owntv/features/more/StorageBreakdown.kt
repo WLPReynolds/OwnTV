@@ -77,7 +77,7 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
         // Pages freed by deletes stay inside the file (nothing VACUUMs it); SQLite reuses them for new
         // rows but never hands them back to the TV. Counted exactly, and kept out of the shares below
         // so a big deletion doesn't make every remaining part look larger than it is.
-        fun pragma(name: String) = conn.usePrepared("PRAGMA $name") { st -> if (st.step()) st.getLong(0) else 0L }
+        suspend fun pragma(name: String) = conn.usePrepared("PRAGMA $name") { st -> if (st.step()) st.getLong(0) else 0L }
         freeBytes = runCatching { pragma("freelist_count") * pragma("page_size") }.getOrDefault(0L)
         val tables = conn.usePrepared(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
