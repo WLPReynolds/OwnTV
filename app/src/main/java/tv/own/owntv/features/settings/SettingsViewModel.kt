@@ -1224,12 +1224,14 @@ class SettingsViewModel(
         isDefault: Boolean = false,
         preferHls: Boolean = false,
         httpReferer: String = "",
+        categoriesOnly: Boolean = false,
     ) = runImport {
         importer.xtream(
             name = name, server = server, username = user, password = pass,
             userAgent = userAgent, epgUrl = epgUrl, autoRefresh = autoRefresh,
             live = live, movies = movies, series = series,
             preferHls = preferHls, makeDefault = isDefault, httpReferer = httpReferer,
+            categoriesOnly = categoriesOnly,
         )
     }
 
@@ -1269,6 +1271,19 @@ class SettingsViewModel(
     /** Playlists set to "Don't download hidden categories" (see SettingsRepository.skipHiddenCategorySources). */
     val skipHiddenCategorySources: StateFlow<Set<Long>> = settings.skipHiddenCategorySources
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Xtream playlists still downloading their category lists only (SettingsRepository.categoriesOnlySources). */
+    val categoriesOnlySources: StateFlow<Set<Long>> = settings.categoriesOnlySources
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** End "categories only" for [source] and refresh: the content of every category not hidden in all
+     *  profiles downloads now ("Skip hidden categories" was switched on when it was added). */
+    fun downloadContentNow(source: SourceEntity) {
+        viewModelScope.launch {
+            settings.setCategoriesOnly(source.id, false)
+            resync(source)
+        }
+    }
 
     /** Switch it for [source], then refresh so it takes effect now: the skipped categories' items go,
      *  or come back when it is switched off. */

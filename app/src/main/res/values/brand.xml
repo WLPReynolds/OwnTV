@@ -21,6 +21,15 @@ The playlist refreshes now.</string>
 
 The playlist refreshes now.</string>
     <string name="fork_skip_hidden_confirm" translatable="false">Refresh now</string>
+    <string name="fork_categories_only_title" translatable="false">Download categories only</string>
+    <string name="fork_categories_only_desc" translatable="false">Downloads just the category lists, so you can hide what you don\'t want (Export lists, edit, Import edits) before anything else takes up space. Then choose Download content now in the playlist\'s panel.</string>
+    <string name="fork_download_content_action" translatable="false">Download content now</string>
+    <string name="fork_download_content_title" translatable="false">Download content now?</string>
+    <string name="fork_download_content_message" translatable="false">%1$s now downloads the channels, films and series in every category that isn\'t hidden in all your profiles. Hidden categories stay out (Skip hidden categories is on).
+
+Import your edits first if you haven\'t yet.
+
+The playlist refreshes now.</string>
     <string name="fork_lists_export_title" translatable="false">Send lists to your computer</string>
     <string name="fork_lists_export_body" translatable="false">On a computer on the same Wi-Fi, open the address shown, enter the PIN and download the lists file. Open it in the Slightly Good TV editor, make your changes and save them.</string>
     <string name="fork_lists_import_title" translatable="false">Receive edits from your computer</string>

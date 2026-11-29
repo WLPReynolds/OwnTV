@@ -97,6 +97,8 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var nameCleanup by remember { mutableStateOf<SourceEntity?>(null) }
     val skipHiddenSources by vm.skipHiddenCategorySources.collectAsStateWithLifecycle()
     var skipHiddenFor by remember { mutableStateOf<SourceEntity?>(null) }
+    val categoriesOnlySources by vm.categoriesOnlySources.collectAsStateWithLifecycle()
+    var downloadContentFor by remember { mutableStateOf<SourceEntity?>(null) }
     // Set while the "this will stop playback and take a while" confirmation is on screen.
     var confirmRetest by remember { mutableStateOf<SourceEntity?>(null) }
     val addFocus = remember { FocusRequester() }
@@ -184,7 +186,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 initial = src,
                 initialAutoRefresh = playlistAutoRefresh[src.id] ?: PlaylistRefresh.OFF,
                 initialIsDefault = src.id == defaultId,
-                onStartXtream = { n, server, u, p, ua, ref, epg, autoRefresh, live, movies, series, isDefault, preferHls ->
+                onStartXtream = { n, server, u, p, ua, ref, epg, autoRefresh, live, movies, series, isDefault, preferHls, _ ->
                     vm.updateSource(
                         src.id, n, server, u, p, ua, epg, autoRefresh, isDefault, httpReferer = ref,
                         syncLive = live != tv.own.owntv.core.sync.SyncScopeChoice.Off,
@@ -232,8 +234,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         modifier = Modifier,
                     )
                     AddMode.MANUAL -> AddSourceScreen(
-                        onStartXtream = { n, server, u, p, ua, ref, epg, autoRefresh, live, movies, series, isDefault, preferHls ->
-                            vm.addXtream(n.ifBlank { defaultIptvName }, server, u, p, ua, epg, autoRefresh, live, movies, series, isDefault, preferHls, httpReferer = ref)
+                        offerCategoriesOnly = true,
+                        onStartXtream = { n, server, u, p, ua, ref, epg, autoRefresh, live, movies, series, isDefault, preferHls, categoriesOnly ->
+                            vm.addXtream(n.ifBlank { defaultIptvName }, server, u, p, ua, epg, autoRefresh, live, movies, series, isDefault, preferHls, httpReferer = ref, categoriesOnly = categoriesOnly)
                         },
                         onStartM3u = { n, url, ua, ref, epg, autoRefresh, isDefault -> vm.addM3u(n.ifBlank { defaultPlaylistName }, url, ua, epg, autoRefresh, isDefault, httpReferer = ref) },
                         onStartStalker = { n, url, mac, serialNumber, deviceId, deviceId2, signature, ua, ref, autoRefresh, isDefault, live, movies, series, login, password ->
@@ -349,6 +352,8 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         onCleanNames = { contextId = source.id; contextIndex = index; nameCleanup = source },
                         skipHidden = if (source.type == SourceType.XTREAM) source.id in skipHiddenSources else null,
                         onSkipHidden = { contextId = source.id; contextIndex = index; skipHiddenFor = source },
+                        categoriesOnly = source.type == SourceType.XTREAM && source.id in categoriesOnlySources,
+                        onDownloadContent = { contextId = source.id; contextIndex = index; downloadContentFor = source },
                         onExportLists = { contextId = source.id; contextIndex = index; listsExportFor = source; listsVm.startExport(source) },
                         onImportLists = { contextId = source.id; contextIndex = index; listsImportFor = source },
                         onCancelSync = { contextId = source.id; contextIndex = index; vm.cancelResync(source) },
@@ -406,6 +411,17 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 message = stringResource(if (on) R.string.fork_skip_hidden_off_message else R.string.fork_skip_hidden_on_message, src.name),
                 onConfirm = { vm.setSkipHiddenCategories(src, !on); skipHiddenFor = null },
                 onDismiss = { skipHiddenFor = null },
+                confirmLabel = R.string.fork_skip_hidden_confirm,
+            )
+        }
+
+        // "Categories only": the lists were edited first; now the content of what is kept downloads.
+        downloadContentFor?.let { src ->
+            ConfirmDialog(
+                title = stringResource(R.string.fork_download_content_title),
+                message = stringResource(R.string.fork_download_content_message, src.name),
+                onConfirm = { vm.downloadContentNow(src); downloadContentFor = null },
+                onDismiss = { downloadContentFor = null },
                 confirmLabel = R.string.fork_skip_hidden_confirm,
             )
         }
@@ -475,6 +491,9 @@ private fun SourceRow(
     /** Xtream only: whether hidden categories are left out of a refresh (null: not offered). */
     skipHidden: Boolean?,
     onSkipHidden: () -> Unit,
+    /** Still downloading the category lists only: offer "Download content now" first. */
+    categoriesOnly: Boolean,
+    onDownloadContent: () -> Unit,
     onExportLists: () -> Unit,
     onImportLists: () -> Unit,
     onCancelSync: () -> Unit,
@@ -519,6 +538,7 @@ private fun SourceRow(
         ),
         StageAction(OwnTVIcon.SPARKLE, stringResource(R.string.settings_sources_clean_names), onCleanNames),
     ) + listOfNotNull(
+        if (categoriesOnly) StageAction(OwnTVIcon.DOWNLOADS, stringResource(R.string.fork_download_content_action), onDownloadContent) else null,
         skipHidden?.let { skip ->
             StageAction(
                 OwnTVIcon.EYE_OFF,

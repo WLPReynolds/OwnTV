@@ -86,6 +86,7 @@ fun AddSourceScreen(
         series: SyncScopeChoice,
         isDefault: Boolean,
         preferHls: Boolean,
+        categoriesOnly: Boolean,
     ) -> Unit,
     onStartM3u: (name: String, url: String, userAgent: String, referer: String, epgUrl: String, autoRefresh: PlaylistRefresh, isDefault: Boolean) -> Unit,
     // The last submission from the Remote companion screen, retained as a StateFlow so it survives the
@@ -98,6 +99,8 @@ fun AddSourceScreen(
     modifier: Modifier = Modifier,
     initial: SourceEntity? = null,
     initialAutoRefresh: PlaylistRefresh = PlaylistRefresh.OFF,
+    /** Offer "Download categories only" for a new Xtream playlist (Settings → Playlists → Add). */
+    offerCategoriesOnly: Boolean = false,
     initialIsDefault: Boolean = false,
     showDefaultToggle: Boolean = true,
     // Editing only: opens the same playlist's page in a browser on another device. Its submission comes
@@ -124,6 +127,7 @@ fun AddSourceScreen(
     ) -> Unit)? = null,
 ) {
     val editing = initial != null
+    var categoriesOnly by remember { mutableStateOf(false) }
     var kind by remember {
         mutableStateOf(
             when (initial?.type) {
@@ -437,7 +441,7 @@ fun AddSourceScreen(
     // panel, reached with ▶ from any row.
     val submit = {
         when (kind) {
-            SourceKind.XTREAM -> onStartXtream(name, server, username, password, userAgent, referer, epgUrl, autoRefresh, syncLive, syncMovies, syncSeries, isDefault, preferHls)
+            SourceKind.XTREAM -> onStartXtream(name, server, username, password, userAgent, referer, epgUrl, autoRefresh, syncLive, syncMovies, syncSeries, isDefault, preferHls, categoriesOnly && offerCategoriesOnly && !editing)
             SourceKind.M3U -> onStartM3u(name, m3uUrl, userAgent, referer, epgUrl, autoRefresh, isDefault)
             SourceKind.STALKER -> onStartStalker?.invoke(
                 name, portalUrl, mac, stalkerSerialNumber, stalkerDeviceId, stalkerDeviceId2,
@@ -669,6 +673,20 @@ fun AddSourceScreen(
             SyncScopeStageRow(OwnTVIcon.LIVE_TV, stringResource(R.string.setup_live_tv), stringResource(R.string.setup_channels_categories), syncLive, editing, help(stringResource(R.string.setup_live_tv), scopeHelp, changeKeys), toSubmit) { syncLive = it }
             SyncScopeStageRow(OwnTVIcon.MOVIES, stringResource(R.string.setup_movies), stringResource(R.string.setup_vod_movie_catalog), syncMovies, editing, help(stringResource(R.string.setup_movies), scopeHelp, changeKeys), toSubmit) { syncMovies = it }
             SyncScopeStageRow(OwnTVIcon.SERIES, stringResource(R.string.setup_series), stringResource(R.string.setup_tv_series_catalog), syncSeries, editing, help(stringResource(R.string.setup_series), scopeHelp, changeKeys), toSubmit) { syncSeries = it }
+            // Lists first, content later: hide categories on a computer before anything else is stored.
+            if (kind == SourceKind.XTREAM && offerCategoriesOnly && !editing) {
+                val coTitle = stringResource(R.string.fork_categories_only_title)
+                val coDesc = stringResource(R.string.fork_categories_only_desc)
+                StageSettingRow(
+                    icon = OwnTVIcon.EYE_OFF,
+                    title = coTitle,
+                    desc = coDesc,
+                    value = SettingValue.Switch(categoriesOnly),
+                    onClick = { categoriesOnly = !categoriesOnly },
+                    modifier = toSubmit,
+                    help = help(coTitle, coDesc, switchKeys),
+                )
+            }
         }
         if (!editing && hideNewCatsProfile >= 0) {
             val hideTitle = stringResource(R.string.setup_hide_new_categories)
