@@ -72,7 +72,13 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
     // Stored bytes and rows per table. Text and blobs by their byte length, numbers by their text form
     // (close enough to their stored width for a share), plus a few bytes a row for its header.
     class TableStat(val name: String, val rows: Long, val bytes: Double)
+    var freeBytes = 0L
     val stats = db.useReaderConnection { conn ->
+        // Pages freed by deletes stay inside the file (nothing VACUUMs it); SQLite reuses them for new
+        // rows but never hands them back to the TV. Counted exactly, and kept out of the shares below
+        // so a big deletion doesn't make every remaining part look larger than it is.
+        fun pragma(name: String) = conn.usePrepared("PRAGMA $name") { st -> if (st.step()) st.getLong(0) else 0L }
+        freeBytes = runCatching { pragma("freelist_count") * pragma("page_size") }.getOrDefault(0L)
         val tables = conn.usePrepared(
             "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         ) { st ->
@@ -101,6 +107,7 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
     }
 
     val allBytes = stats.sumOf { it.bytes }.coerceAtLeast(1.0)
+    val usedBytes = (databaseBytes - freeBytes).coerceAtLeast(0L)
     val byGroup = stats.groupBy { groupOf(it.name) ?: "Everything else" }
     fun rowsOf(vararg tables: String) = tables.sumOf { t -> stats.firstOrNull { it.name == t }?.rows ?: 0L }
     val parts = GROUP_ORDER.mapNotNull { group ->
@@ -113,8 +120,10 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
             "Guide" -> count(rowsOf("epg_programmes"), "programmes")
             else -> null
         }
-        StoragePart(group, (databaseBytes * share).toLong(), rows)
-    }
+        StoragePart(group, (usedBytes * share).toLong(), rows)
+    } + listOfNotNull(
+        StoragePart("Unused space", freeBytes, null).takeIf { freeBytes > 0 },
+    )
 
     val imageCacheBytes = dirSize(File(context.cacheDir, "image_cache"))
     val downloadsBytes = dirSize(File(context.getExternalFilesDir(null) ?: context.filesDir, "OwnTV"))

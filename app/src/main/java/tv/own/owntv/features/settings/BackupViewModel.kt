@@ -49,7 +49,11 @@ class BackupViewModel(
         }
     }
 
-    fun stopRemoteExport() = companion.stop()
+    /** The file only exists to be downloaded: once the screen stops serving it, it goes. */
+    fun stopRemoteExport() {
+        companion.stop()
+        clearExportFiles(companion.backupExportDir)
+    }
 
     /** All profiles + the active one, for the export flow's profile-picker step. */
     /** [protectedIds]: profiles with a profile lock or a Settings lock — another profile needs one of their PINs. */

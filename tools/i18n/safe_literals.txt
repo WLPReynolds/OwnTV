@@ -228,6 +228,7 @@
 3	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Movies
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Other files
 1	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	OwnTV
+1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	PRAGMA $name
 1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	PRAGMA table_info(`$table`)
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Recording scratch
 1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	SELECT COUNT(*), TOTAL($payload) FROM `$table`
@@ -236,6 +237,7 @@
 3	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Series
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Storage on this TV
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Timeshift buffer
+1	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	Unused space
 1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	_fts
 3	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	channels
 2	file-path	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	epg_
@@ -243,9 +245,11 @@
 3	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	episodes
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	file
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	files
+1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	freelist_count
 1	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	image_cache
 3	technical	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	movies
 1	file-path	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	owntv-dash-
+1	sql	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	page_size
 1	file-path	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	portal_epg_
 1	performance	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	programmes
 1	file-path	app/src/main/java/tv/own/owntv/features/more/StorageBreakdown.kt	remote-backup-export

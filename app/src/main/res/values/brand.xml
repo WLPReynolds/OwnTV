@@ -8,8 +8,8 @@
     <string name="fork_hold_ok_hide" translatable="false">Hide or show, then next</string>
     <string name="fork_lists_export" translatable="false">Export lists</string>
     <string name="fork_lists_import" translatable="false">Import edits</string>
-    <string name="fork_skip_hidden_action_off" translatable="false">Hidden categories: downloaded</string>
-    <string name="fork_skip_hidden_action_on" translatable="false">Hidden categories: not downloaded</string>
+    <string name="fork_skip_hidden_action_off" translatable="false">Skip hidden categories: Off</string>
+    <string name="fork_skip_hidden_action_on" translatable="false">Skip hidden categories: On</string>
     <string name="fork_skip_hidden_on_title" translatable="false">Stop downloading hidden categories?</string>
     <string name="fork_skip_hidden_on_message" translatable="false">From now on, refreshing %1$s leaves out every Live, Movies and Series category that is hidden in all your profiles. What is already stored for them is removed, including any favourites, watch history and progress in them, and from its next update the guide keeps listings only for the channels you keep.
 

@@ -77,6 +77,9 @@ class PlaylistListsViewModel(
         exportJob = null
         if (_outcome.value == Outcome.Preparing) _outcome.value = Outcome.None
         companion.stop()
+        // The lists file (18 MB on a big playlist) is only there to be downloaded; it went unswept.
+        // Imports arrive elsewhere in the cache, so this never touches an edits file being received.
+        clearExportFiles(companion.backupExportDir)
     }
 
     fun importFile(source: SourceEntity, file: File) {
@@ -91,4 +94,12 @@ class PlaylistListsViewModel(
             runCatching { file.delete() }
         }
     }
+}
+
+/**
+ * Empty the export folder (lists and settings backups are both written there and served from it). Best
+ * effort: a file still being written by a just-cancelled export is caught by the next stop.
+ */
+internal fun clearExportFiles(dir: File) {
+    dir.listFiles()?.forEach { runCatching { it.delete() } }
 }
