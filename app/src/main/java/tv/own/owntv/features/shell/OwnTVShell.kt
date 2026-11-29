@@ -758,6 +758,7 @@ fun OwnTVShell(
     // The TV Guide's / Favourites' control line has focus: Up from it may move to the playlist pill.
     var guideToolbarFocused by remember { mutableStateOf(false) }
     val playlistPillFocus = remember { FocusRequester() }
+    var guideGridFocus by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val railHasFocus = focusedLayer == ShellLayer.SIDEBAR && !clusterFocused
     // Whether the rail *looks* focused. Focus also lands on the rail by itself — for a moment while a
     // page swaps, or for as long as a series is still loading and has nothing to focus — and showing
@@ -1472,6 +1473,7 @@ fun OwnTVShell(
                                 favouritesMode = favourites,
                                 onEntryHook = { guideEntry = it },
                                 onToolbarFocus = { guideToolbarFocused = it },
+                                onGridHook = { guideGridFocus = it },
                                 onUpFromToolbar = {
                                     playlists.size > 1 && runCatching { playlistPillFocus.requestFocus() }.getOrDefault(false)
                                 },
@@ -1515,11 +1517,12 @@ fun OwnTVShell(
                 pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME ||
                     (guideToolbarFocused && (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES)),
                 playlistFocusRequester = playlistPillFocus,
+                onPlaylistDown = guideGridFocus.takeIf {
+                    selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES
+                },
                 weatherInfo = weatherInfo,
                 weatherFahrenheit = weatherFahrenheit,
                 clockColors = clockColors,
-                // Down from the pill into the TV Guide / Favourites lands on the grid row focus was on (the
-                // screen sends every entry from outside there).
                 playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
                 onPlaylistPillBounds = { playlistPillBounds = it },
                 modifier = Modifier.align(Alignment.TopEnd).onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),

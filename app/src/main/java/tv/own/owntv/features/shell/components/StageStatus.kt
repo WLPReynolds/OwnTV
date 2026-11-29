@@ -17,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -76,6 +81,8 @@ fun StageStatusCluster(
     playlistDownFocusRequester: FocusRequester? = null,
     /** Lets a screen move focus to the playlist pill (the TV Guide's and Favourites' Up from their top line). */
     playlistFocusRequester: FocusRequester? = null,
+    /** Down on the playlist pill, when a screen wants it somewhere particular (the TV Guide's grid row). True when handled. */
+    onPlaylistDown: (() -> Boolean)? = null,
     onPlaylistPillBounds: (Rect) -> Unit = {},
 ) {
     Row(
@@ -105,6 +112,15 @@ fun StageStatusCluster(
                 enabled = playlistInteractive,
                 modifier = Modifier
                     .then(if (playlistFocusRequester != null) Modifier.focusRequester(playlistFocusRequester) else Modifier)
+                    .then(
+                        if (onPlaylistDown != null) {
+                            Modifier.onPreviewKeyEvent { e ->
+                                e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown && onPlaylistDown()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .onGloballyPositioned { onPlaylistPillBounds(it.boundsInWindow()) }
                     .focusProperties {
                         canFocus = pillsFocusable

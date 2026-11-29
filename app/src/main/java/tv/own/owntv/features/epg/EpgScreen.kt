@@ -211,6 +211,8 @@ fun EpgScreen(
     onToolbarFocus: (Boolean) -> Unit = {},
     /** Up on the control line: the shell moves focus to its playlist pill. True when it moved. */
     onUpFromToolbar: (() -> Boolean)? = null,
+    /** Receives a function that puts focus back on the grid row last focused (Down from the playlist pill). */
+    onGridHook: (((() -> Boolean)?) -> Unit)? = null,
 ) {
     val vm: EpgViewModel = koinViewModel()
     // Live TV's view model: its preview player (no second decoder), its category list and playlist marks.
@@ -555,6 +557,14 @@ fun EpgScreen(
                     runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false))
         }
         onDispose { onEntryHook?.invoke(null) }
+    }
+
+    DisposableEffect(onGridHook) {
+        onGridHook?.invoke {
+            state.channels.isNotEmpty() &&
+                runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false)
+        }
+        onDispose { onGridHook?.invoke(null) }
     }
 
     BackHandler(enabled = sheetOpen) {
