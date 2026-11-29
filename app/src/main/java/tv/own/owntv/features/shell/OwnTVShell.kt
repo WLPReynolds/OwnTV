@@ -755,6 +755,9 @@ fun OwnTVShell(
     // Focus on a top-right pill (reached from the rail) is not "in the rail": the rail closes, so its
     // scrim never covers the pill that holds focus.
     var clusterFocused by remember { mutableStateOf(false) }
+    // The TV Guide's / Favourites' control line has focus: Up from it may move to the playlist pill.
+    var guideToolbarFocused by remember { mutableStateOf(false) }
+    val playlistPillFocus = remember { FocusRequester() }
     val railHasFocus = focusedLayer == ShellLayer.SIDEBAR && !clusterFocused
     // Whether the rail *looks* focused. Focus also lands on the rail by itself — for a moment while a
     // page swaps, or for as long as a series is still loading and has nothing to focus — and showing
@@ -1468,6 +1471,10 @@ fun OwnTVShell(
                                 previewEnabled = playerMode == PlayerMode.NONE,
                                 favouritesMode = favourites,
                                 onEntryHook = { guideEntry = it },
+                                onToolbarFocus = { guideToolbarFocused = it },
+                                onUpFromToolbar = {
+                                    playlists.size > 1 && runCatching { playlistPillFocus.requestFocus() }.getOrDefault(false)
+                                },
                                 onAddEpg = { openEpgAdd = true; onSelectSection(MainSection.SETTINGS) },
                                 restoreFocus = restoreFocus,
                                 onRestored = { restoreFocus = false },
@@ -1505,10 +1512,14 @@ fun OwnTVShell(
                 playlistInteractive = playlists.size > 1,
                 onPlaylistClick = { showPlaylistPicker = true },
                 // Out of reach from deep in a list: from the rail or on Home only.
-                pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME,
+                pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME ||
+                    (guideToolbarFocused && (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES)),
+                playlistFocusRequester = playlistPillFocus,
                 weatherInfo = weatherInfo,
                 weatherFahrenheit = weatherFahrenheit,
                 clockColors = clockColors,
+                // Down from the pill into the TV Guide / Favourites lands on the grid row focus was on (the
+                // screen sends every entry from outside there).
                 playlistDownFocusRequester = homeFirstRowFocus.takeIf { selectedSection == MainSection.HOME },
                 onPlaylistPillBounds = { playlistPillBounds = it },
                 modifier = Modifier.align(Alignment.TopEnd).onFocusChanged { clusterFocused = it.hasFocus }.focusGroup(),

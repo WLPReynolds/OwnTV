@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -73,6 +74,8 @@ fun StageStatusCluster(
     clockColors: ClockColors,
     modifier: Modifier = Modifier,
     playlistDownFocusRequester: FocusRequester? = null,
+    /** Lets a screen move focus to the playlist pill (the TV Guide's and Favourites' Up from their top line). */
+    playlistFocusRequester: FocusRequester? = null,
     onPlaylistPillBounds: (Rect) -> Unit = {},
 ) {
     Row(
@@ -101,6 +104,7 @@ fun StageStatusCluster(
                 onClick = onPlaylistClick,
                 enabled = playlistInteractive,
                 modifier = Modifier
+                    .then(if (playlistFocusRequester != null) Modifier.focusRequester(playlistFocusRequester) else Modifier)
                     .onGloballyPositioned { onPlaylistPillBounds(it.boundsInWindow()) }
                     .focusProperties {
                         canFocus = pillsFocusable

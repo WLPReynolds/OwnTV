@@ -207,6 +207,10 @@ fun EpgScreen(
     onListView: () -> Unit = {},
     /** How ▶ from the rail enters the guide: at the grid row focus was on (the rail's entry hook, as Home's). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
+    /** Whether the control line holds focus: the shell lets the playlist pill take focus only then. */
+    onToolbarFocus: (Boolean) -> Unit = {},
+    /** Up on the control line: the shell moves focus to its playlist pill. True when it moved. */
+    onUpFromToolbar: (() -> Boolean)? = null,
 ) {
     val vm: EpgViewModel = koinViewModel()
     // Live TV's view model: its preview player (no second decoder), its category list and playlist marks.
@@ -632,7 +636,12 @@ fun EpgScreen(
         // The control line (452): one row with every guide header button.
         val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
         Row(
-            Modifier.padding(start = fx(68), end = fx(64), top = 48.mpx).fillMaxWidth().height(48.mpx),
+            Modifier.padding(start = fx(68), end = fx(64), top = 48.mpx).fillMaxWidth().height(48.mpx)
+                // Up from the top line reaches the playlist pill (top right), as it does from Home's top row.
+                .onFocusChanged { onToolbarFocus(it.hasFocus) }
+                .onPreviewKeyEvent { e ->
+                    onUpFromToolbar != null && e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp && onUpFromToolbar()
+                },
             horizontalArrangement = Arrangement.spacedBy(8.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
