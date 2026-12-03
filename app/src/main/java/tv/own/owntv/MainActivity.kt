@@ -55,6 +55,9 @@ open class MainActivity : ComponentActivity() {
         /** Bounded wait for the startup database probe (see [probeDatabase]). */
         private const val DB_PROBE_TIMEOUT_MS = 5_000L
 
+        /** How long after leaving before the collection in [reclaimMemorySoon]: mpv's destroy drains first. */
+        private const val RECLAIM_DELAY_MS = 3_000L
+
         /**
          * Hard ceiling on the splash. A stuck DataStore/profile read must never leave the user
          * staring at a static logo — past this the splash dismisses whatever the state is.
@@ -95,6 +98,7 @@ open class MainActivity : ComponentActivity() {
     private val player: tv.own.owntv.player.OwnTVPlayer by inject()
     private val engines: tv.own.owntv.player.PlaybackEngines by inject()
     private val visibility: tv.own.owntv.core.player.PlaybackVisibilityWatch by inject()
+    private val pip: tv.own.owntv.features.pip.PictureInPicture by inject()
     private val handOff: tv.own.owntv.features.pip.AppHandOff by inject()
     // Activity-scoped: the same instance Compose retrieves via koinViewModel() inside setContent.
     private val shellViewModel: ShellViewModel by viewModel()
@@ -133,7 +137,47 @@ open class MainActivity : ComponentActivity() {
      */
     private val onVisibility: (Boolean) -> Unit = { visible ->
         if (visible) shellViewModel.afterSealCheck { engines.onAppForegrounded() }
-        else { shellViewModel.relockCategories(); engines.onAppBackgrounded() }
+        else { shellViewModel.relockCategories(); engines.onAppBackgrounded(); reclaimMemorySoon() }
+    }
+
+    /**
+     * After the engines are freed, ask for a collection a moment later (once mpv's destroy has drained).
+     * A hidden app allocates nothing, so nothing else triggers one: memory released by the image cache and
+     * the players otherwise stays counted against a cached process — on a 2 GB television, memory the next
+     * app has to win back by killing. A plain thread, not the activity's scope: Back destroys the activity.
+     */
+    private fun reclaimMemorySoon() {
+        Thread({
+            runCatching { Thread.sleep(RECLAIM_DELAY_MS) }
+            runCatching { Runtime.getRuntime().gc() }
+        }, "owntv-reclaim").start()
+    }
+
+    /** Set when leaving was acted on before onStop (see [leaveNow]); cleared on return. */
+    private var leftEarly = false
+
+    /**
+     * The user is leaving: stop playback now instead of at onStop, which comes only once the next screen
+     * has finished appearing — seconds later on a busy 2 GB television, with the sound still playing.
+     * Home arrives here through onUserLeaveHint, Back (which finishes the activity) through onPause.
+     * Something drawn over the app (the TV's quick settings, the Assistant) is neither, so it changes
+     * nothing; nor does a picture-in-picture window about to take the playback.
+     */
+    private fun leaveNow() {
+        if (leftEarly || isChangingConfigurations || isInPictureInPictureMode) return
+        if (pip.supported && pip.windowOffer != null) return
+        leftEarly = true
+        visibility.activityStopped()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        leaveNow()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (isFinishing) leaveNow()
     }
 
     override fun onStop() {
@@ -151,6 +195,12 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Left early but never actually stopped (a screen of another app that came and went over this
+        // one): what was freed comes back, as after a real stop.
+        if (leftEarly) {
+            leftEarly = false
+            visibility.activityStarted()
+        }
         handOff.onActivityResumed()
     }
 
