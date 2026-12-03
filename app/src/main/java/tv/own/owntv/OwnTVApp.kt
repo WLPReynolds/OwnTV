@@ -245,6 +245,8 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        val imageCacheMb = runCatching { SingletonImageLoader.get(this).memoryCache?.size ?: 0L }.getOrDefault(0L) shr 20
+        MemTrimLog.log("onTrimMemory level=$level, image memory cache=$imageCacheMb MB")
         // TRIM_MEMORY_RUNNING_LOW is deprecated on API 34+ but still the only signal on TV devices
         // running older Android, so keep honouring it.
         @Suppress("DEPRECATION")
@@ -254,6 +256,7 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
         // The engines judge the level themselves: UI_HIDDEN (every Home press) is not pressure for them,
         // and used to leave mpv on a trimmed cache for the rest of the session.
         runCatching { GlobalContext.getOrNull()?.getOrNull<tv.own.owntv.player.PlaybackEngines>()?.onTrimMemory(level) }
+        MemTrimLog.log("onTrimMemory level=$level done")
     }
 }
 

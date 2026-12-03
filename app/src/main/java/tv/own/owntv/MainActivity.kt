@@ -57,6 +57,7 @@ open class MainActivity : ComponentActivity() {
 
         /** How long after leaving before the collection in [reclaimMemorySoon]: mpv's destroy drains first. */
         private const val RECLAIM_DELAY_MS = 3_000L
+        private const val RECLAIM_SETTLE_MS = 1_000L
 
         /**
          * Hard ceiling on the splash. A stuck DataStore/profile read must never leave the user
@@ -137,7 +138,12 @@ open class MainActivity : ComponentActivity() {
      */
     private val onVisibility: (Boolean) -> Unit = { visible ->
         if (visible) shellViewModel.afterSealCheck { engines.onAppForegrounded() }
-        else { shellViewModel.relockCategories(); engines.onAppBackgrounded(); reclaimMemorySoon() }
+        else {
+            MemTrimLog.log("hidden, before freeing players")
+            shellViewModel.relockCategories(); engines.onAppBackgrounded()
+            MemTrimLog.log("players freed")
+            reclaimMemorySoon()
+        }
     }
 
     /**
@@ -149,7 +155,10 @@ open class MainActivity : ComponentActivity() {
     private fun reclaimMemorySoon() {
         Thread({
             runCatching { Thread.sleep(RECLAIM_DELAY_MS) }
+            MemTrimLog.log("before collection")
             runCatching { Runtime.getRuntime().gc() }
+            runCatching { Thread.sleep(RECLAIM_SETTLE_MS) } // finalisers free bitmaps and native handles
+            MemTrimLog.log("after collection")
         }, "owntv-reclaim").start()
     }
 
@@ -182,6 +191,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        MemTrimLog.log("onStop")
         // A picture-in-picture window only pauses the activity, so playback there never reaches this.
         if (!isChangingConfigurations) visibility.activityStopped()
         handOff.onActivityStopped()
