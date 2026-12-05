@@ -4,6 +4,7 @@ import tv.own.owntv.ui.theme.stageTone
 import tv.own.owntv.ui.theme.stageShadow
 import tv.own.owntv.ui.theme.LocalStagePalette
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -255,6 +256,9 @@ internal fun GuideRuler(
     }
 }
 
+/** How long the guide's focused channel name rests before it starts to scroll. */
+private const val MARQUEE_DELAY_MS = 1_000
+
 /**
  * A channel's label column: the playlist's 7 px dot, the number (38 wide, 17/700 dim), the
  * logo on a 58×40 plate, the name 17/700, and the Rewind mark when the channel has catch-up (as in
@@ -277,7 +281,15 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(numberWidth),
         )
         LivePlate(channel.displayLogoUrl, 58.mpx, 40.mpx, radius = 10.mpx)
-        Text(name, style = stageText(17, 700), color = if (selected) a.accent else StageColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // The row under the arrow scrolls a name too long for the column, after a moment, so the whole
+        // of it can be read; every other row stays still and cut, and goes back to that when left.
+        Text(
+            name, style = stageText(17, 700), color = if (selected) a.accent else StageColors.Text, maxLines = 1,
+            overflow = if (selected) TextOverflow.Clip else TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).then(
+                if (selected) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = MARQUEE_DELAY_MS) else Modifier,
+            ),
+        )
         if (tuned) OwnTVIcon(OwnTVIcon.PLAY, a.accent, Modifier.size(18.mpx), filled = true)
         if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 8.mpx).size(20.mpx))
     }

@@ -158,6 +158,10 @@ fun OwnTVShell(
     val homeFirstRowFocus = remember { FocusRequester() }
     var focusedLayer by remember { mutableStateOf(ShellLayer.SIDEBAR) }
     var showExit by remember { mutableStateOf(false) }
+    // Back on the main menu: a toast, and a second Back within EXIT_WINDOW_MS exits (no question popup).
+    var exitArmedAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val exitToast = tv.own.owntv.ui.components.rememberInAppToast()
+    val pressBackToExit = stringResource(R.string.fork_press_back_to_exit)
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showAvatarChooser by remember { mutableStateOf(false) }
     var showPlaylistPicker by remember { mutableStateOf(false) }
@@ -982,7 +986,16 @@ fun OwnTVShell(
             selectedSection == MainSection.SETTINGS -> { restoreFocus = true; onSelectSection(MainSection.MORE) }
             // Reached from a Search result: Back returns to Search once, its query, tab and row kept.
             searchReturn == selectedSection && focusedLayer != ShellLayer.SIDEBAR -> returnToSearch()
-            focusedLayer == ShellLayer.SIDEBAR -> showExit = true
+            focusedLayer == ShellLayer.SIDEBAR -> {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (exitArmedAt != 0L && now - exitArmedAt < EXIT_WINDOW_MS) {
+                    exitToast.clear()
+                    onExitApp()
+                } else {
+                    exitArmedAt = now
+                    exitToast.show(pressBackToExit, durationMs = EXIT_WINDOW_MS)
+                }
+            }
             else -> focusRail()
         }
     }
@@ -2125,6 +2138,7 @@ fun OwnTVShell(
         }
     }
     tv.own.owntv.ui.components.InAppToast(epgMatchToast)
+    tv.own.owntv.ui.components.InAppToast(exitToast)
 
     // Automatic update check (GitHub Releases) shortly after launch, once per session: a small
         // top-right status card shows "Checking… / up to date" (auto-hides) or stays with
@@ -2189,6 +2203,9 @@ private const val GOAL_TOAST_MS = 8_000L
 
 /** Long enough to read "Auto-matched 12 channels. 40 channels need review." from the sofa. */
 private const val EPG_MATCH_TOAST_MS = 6_000L
+
+/** Back on the main menu, then Back again within this to exit; the toast stays up as long. */
+private const val EXIT_WINDOW_MS = 2_500L
 
 /** The line under a rail item at Size = Extra wide; real data only, so most items can have none. */
 @Composable

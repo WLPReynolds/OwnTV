@@ -52,6 +52,46 @@ open class MainActivity : ComponentActivity() {
     companion object {
         private const val TAG = "OwnTVHome"
 
+        /** An exit is waiting to end the process; a new activity clears it ([onCreate]). */
+        @Volatile private var processExitPending = false
+
+        /** Time for the players' shut-down and pending writes to finish before the process ends. */
+        private const val EXIT_SETTLE_MS = 1_500L
+
+        /**
+         * After the user exits: end the process, so every byte it held goes back to the television (on a
+         * 2 GB set a cached copy kept ~100 MB that the next app had to win back by killing it). Not while
+         * background work runs — a recording, a download, a playlist or guide refresh, all WorkManager
+         * jobs — nor while a service of ours runs (the live match card); then the process stays as before.
+         */
+        private fun endProcessWhenIdle(app: android.content.Context) {
+            processExitPending = true
+            Thread({
+                runCatching { Thread.sleep(EXIT_SETTLE_MS) }
+                if (!processExitPending) return@Thread
+                val working = runCatching {
+                    androidx.work.WorkManager.getInstance(app)
+                        .getWorkInfos(androidx.work.WorkQuery.fromStates(androidx.work.WorkInfo.State.RUNNING))
+                        .get(2, java.util.concurrent.TimeUnit.SECONDS)
+                        .isNotEmpty()
+                }.getOrDefault(true)
+                @Suppress("DEPRECATION") // still lists the caller's own services
+                val serving = runCatching {
+                    (app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+                        .getRunningServices(MAX_SERVICES_CHECKED)
+                        .any { it.service.packageName == app.packageName && it.started }
+                }.getOrDefault(true)
+                if (working || serving || !processExitPending) {
+                    Log.i(TAG, "exit: background work or a service is running, process kept")
+                    return@Thread
+                }
+                Log.i(TAG, "exit: ending the process")
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }, "owntv-exit").start()
+        }
+
+        private const val MAX_SERVICES_CHECKED = 50
+
         /** Bounded wait for the startup database probe (see [probeDatabase]). */
         private const val DB_PROBE_TIMEOUT_MS = 5_000L
 
@@ -201,6 +241,16 @@ open class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         visibility.removeListener(onVisibility)
         super.onDestroy()
+        if (exitRequested && isFinishing) endProcessWhenIdle(applicationContext)
+    }
+
+    /** Set by [exitApp]: this activity is finishing because the user chose to exit. */
+    private var exitRequested = false
+
+    /** Back twice on the main menu: close the app completely ([endProcessWhenIdle]), not just its screen. */
+    private fun exitApp() {
+        exitRequested = true
+        finish()
     }
 
     override fun onResume() {
@@ -261,6 +311,7 @@ open class MainActivity : ComponentActivity() {
         // postSplashScreenTheme (Theme.OwnTV), so the activity ends up in the same theme as before.
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        processExitPending = false // reopened before an exit's process end: keep the process
         tv.own.owntv.features.pip.PictureInPictureWindow.attach(this, get())
         // The window only pauses the activity, so onStop's relock never runs while it is open: going into
         // it is leaving the app, and a channel from a category the PIN opened stops there too.
@@ -544,7 +595,7 @@ open class MainActivity : ComponentActivity() {
                                 pendingDeepLink = pendingDeepLink,
                                 onDeepLinkConsumed = { pendingDeepLink = null },
                                 isOffline = !isOnline,
-                                onExitApp = { finish() },
+                                onExitApp = { exitApp() },
                                 onStartupSettled = { startupSettled = true },
                                 onSwitchProfile = {
                                     // Stop playback and return to the "Who's watching?" gate — no app restart.

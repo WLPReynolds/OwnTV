@@ -1,1 +1,2 @@
 # path<TAB>normalized-call-identity<TAB>occurrence<TAB>justification
+app/src/main/java/tv/own/owntv/features/epg/GuideStage.kt	Text(name)	1	The focused guide row scrolls its channel name with basicMarquee; Clip only while selected, Ellipsis otherwise.

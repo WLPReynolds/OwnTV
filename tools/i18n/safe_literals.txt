@@ -24,6 +24,7 @@
 1	log	app/src/main/java/tv/own/owntv/BlurredBackdropLoader.kt	blur: crop/scale/blur threw ${t.javaClass.simpleName}: ${t.message}
 1	log	app/src/main/java/tv/own/owntv/BlurredBackdropLoader.kt	blur: decodeFile returned null for $path
 1	log	app/src/main/java/tv/own/owntv/BlurredBackdropLoader.kt	blur: produceState failed: ${it.javaClass.simpleName}: ${it.message}
+1	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	DEPRECATION
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	OwnTVHome
 1	compiler	app/src/main/java/tv/own/owntv/MainActivity.kt	RememberReturnType
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	after collection
@@ -31,12 +32,15 @@
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	database probe failed: $error
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	db-probed
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	destination-ready
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	exit: background work or a service is running, process kept
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	exit: ending the process
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	first-composition
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	hidden, before freeing players
 2	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	none
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onCreate deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onNewIntent deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onStop
+1	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	owntv-exit
 1	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	owntv-reclaim
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	players freed
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	profile-id-loaded
