@@ -164,6 +164,22 @@ class OwnTVApp : Application(), SingletonImageLoader.Factory, androidx.work.Conf
             kotlinx.coroutines.delay(SPORTS_START_DELAY_MS)
             runCatching { GlobalContext.get().get<tv.own.owntv.core.repository.EpgRepository>().sweepStaleGuideCaches() }
         }
+        // Timeshift: delete the copies an earlier run left behind (Exit ends the process before they are
+        // closed), and delete everything whenever "Pause and rewind live TV" is switched off — the
+        // manager's closeAll existed for that but nothing called it, so switching off kept the files.
+        appScope.launch {
+            kotlinx.coroutines.delay(SPORTS_START_DELAY_MS)
+            runCatching {
+                val koin = GlobalContext.get()
+                val timeshift = koin.get<tv.own.owntv.core.timeshift.TimeshiftManager>()
+                timeshift.sweepLeftovers()
+                var wasOn: Boolean? = null
+                koin.get<tv.own.owntv.core.settings.SettingsRepository>().timeshiftEnabled.collect { on ->
+                    if (wasOn == true && !on) timeshift.closeAll()
+                    wasOn = on
+                }
+            }
+        }
         // Local auto-sync: the paired-only listener and the moments a pass is tried (OwnTV to the
         // front or the back, the network back). Core owns what that means; no hourly check on a TV.
         runCatching { GlobalContext.get().get<tv.own.owntv.core.sync.work.LocalAutoSyncStarter>().start(periodic = false) }
