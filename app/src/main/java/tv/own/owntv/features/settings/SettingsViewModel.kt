@@ -546,6 +546,10 @@ class SettingsViewModel(
         viewModelScope, SharingStarted.WhileSubscribed(5_000), tv.own.owntv.core.timeshift.TimeshiftRules.DEFAULT_WINDOW_MINUTES,
     )
     fun setTimeshiftWindowMinutes(minutes: Int) { viewModelScope.launch { settings.setTimeshiftWindowMinutes(minutes) } }
+    val timeshiftLimitMb: StateFlow<Int> = settings.timeshiftLimitMb.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5_000), tv.own.owntv.core.timeshift.TimeshiftRules.DEFAULT_LIMIT_MB,
+    )
+    fun setTimeshiftLimitMb(mb: Int) { viewModelScope.launch { settings.setTimeshiftLimitMb(mb) } }
     val timeshiftResumeMode: StateFlow<SettingsRepository.ResumeMode> =
         settings.timeshiftResumeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsRepository.ResumeMode.ASK)
     fun setTimeshiftResumeMode(name: String) {

@@ -64,4 +64,8 @@ The playlist refreshes now.</string>
     <string name="fork_metadata_fail_tls" translatable="false">The secure connection failed. Check the TV\'s date and time are correct.</string>
     <string name="fork_metadata_fail_connect" translatable="false">Couldn\'t connect to the metadata server. Check the TV\'s internet connection.</string>
     <string name="fork_press_back_to_exit" translatable="false">Press Back again to exit</string>
+    <string name="fork_timeshift_limit" translatable="false">Rewind storage limit</string>
+    <string name="fork_timeshift_limit_description" translatable="false">The most space pausing and rewinding live TV may use. A UHD channel fills it faster, so it can rewind fewer minutes.</string>
+    <string name="fork_size_mb" translatable="false">%1$d MB</string>
+    <string name="fork_size_gb" translatable="false">%1$d GB</string>
 </resources>

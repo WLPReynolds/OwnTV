@@ -583,6 +583,7 @@ internal fun VideoPlayerGroupRows(
     val liveLeftRightRewinds by vm.liveLeftRightRewinds.collectAsStateWithLifecycle()
     val timeshiftEnabled by vm.timeshiftEnabled.collectAsStateWithLifecycle()
     val timeshiftWindowMinutes by vm.timeshiftWindowMinutes.collectAsStateWithLifecycle()
+    val timeshiftLimitMb by vm.timeshiftLimitMb.collectAsStateWithLifecycle()
     val timeshiftResumeMode by vm.timeshiftResumeMode.collectAsStateWithLifecycle()
     val afrPauseSecs by vm.afrPauseSecs.collectAsStateWithLifecycle()
     val vodBufferSecs by vm.vodBufferSecs.collectAsStateWithLifecycle()
@@ -1053,6 +1054,18 @@ internal fun VideoPlayerGroupRows(
             value = SettingValue.Choice(stringResource(R.string.player_duration_minutes, timeshiftWindowMinutes)),
             modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.TIMESHIFT_WINDOW)),
             onClick = { savedScroll = scrollState.value; dialog = Dialog.TIMESHIFT_WINDOW },
+        )
+        // The most storage the saved copies may take; in megabytes, so a UHD channel keeps fewer minutes.
+        if (timeshiftEnabled) KeyedSettingRow(
+            choices = tv.own.owntv.core.timeshift.TimeshiftRules.LIMIT_CHOICES_MB.map { timeshiftLimitLabel(it) },
+            chosen = tv.own.owntv.core.timeshift.TimeshiftRules.LIMIT_CHOICES_MB.indexOf(timeshiftLimitMb),
+            recommended = tv.own.owntv.core.timeshift.TimeshiftRules.LIMIT_CHOICES_MB.indexOf(tv.own.owntv.core.timeshift.TimeshiftRules.DEFAULT_LIMIT_MB),
+            icon = OwnTVIcon.REWIND,
+            title = stringResource(R.string.fork_timeshift_limit),
+            desc = stringResource(R.string.fork_timeshift_limit_description),
+            value = SettingValue.Choice(timeshiftLimitLabel(timeshiftLimitMb)),
+            modifier = Modifier.focusRequester(dialogRowFocus.getValue(Dialog.TIMESHIFT_LIMIT)),
+            onClick = { savedScroll = scrollState.value; dialog = Dialog.TIMESHIFT_LIMIT },
         )
         if (timeshiftEnabled) KeyedSettingRow(
             quickKey = "vp_timeshift_resume",
@@ -1861,6 +1874,13 @@ internal fun VideoPlayerGroupRows(
             onSelect = { choice -> choice.toIntOrNull()?.let { vm.setTimeshiftWindowMinutes(it) }; dialog = Dialog.NONE },
             onDismiss = { dialog = Dialog.NONE },
         )
+        Dialog.TIMESHIFT_LIMIT -> PickerDialog(
+            title = stringResource(R.string.fork_timeshift_limit),
+            options = tv.own.owntv.core.timeshift.TimeshiftRules.LIMIT_CHOICES_MB.map { it.toString() to timeshiftLimitLabel(it) },
+            selected = timeshiftLimitMb.toString(),
+            onSelect = { choice -> choice.toIntOrNull()?.let { vm.setTimeshiftLimitMb(it) }; dialog = Dialog.NONE },
+            onDismiss = { dialog = Dialog.NONE },
+        )
         Dialog.TIMESHIFT_RESUME -> PickerDialog(
             title = stringResource(R.string.settings_timeshift_resume),
             options = tv.own.owntv.core.settings.SettingsRepository.ResumeMode.entries.map { it.name to stringResource(resumeModeLabelRes(it)) },
@@ -2021,7 +2041,7 @@ private fun dialogForQuickKey(key: String): Dialog? = when (key) {
     else -> null
 }
 
-private enum class Dialog { NONE, LIVE_ENGINE, LIVE_ENGINE_SOURCES, LIVE_ENGINE_SOURCE, LIVE_LATENCY_SOURCES, LIVE_LATENCY_SOURCE, LIVE_LATENCY_CUSTOM_SOURCE, VOD_ENGINE, VOD_ENGINE_SOURCES, VOD_ENGINE_SOURCE, ZOOM, VOLUME, RESET_SAVED_ZOOM, RESET_SAVED_VOLUME, RESET_SAVED_AUDIO_DELAY, SEEK_STEP, LIVE_REWIND_STEP, SUB_STYLE, SUB_LANG, AUDIO_LANG, SURROUND, FFMPEG_AUDIO, AUDIO_SYNC, OUTPUT_AUDIO_DELAY, RESUME, LIVE_LATENCY, LIVE_CUSTOM, LIVE_PREROLL, LIVE_TUNE_TIMEOUT, LIVE_TUNE_TIMEOUT_SOURCES, LIVE_TUNE_TIMEOUT_SOURCE, LIVE_PREROLL_SOURCES, LIVE_PREROLL_SOURCE, EXTERNAL_PLAYER, PREVIEW_ON_OK, RESET_PINS, RESET_LIVE_PINS, AFR_WARNING, AFR_LIVE_WARNING, AFR_PAUSE, VOD_BUFFER, VOD_TIMEOUT, VOD_RECONNECTS, TIMESHIFT_WINDOW, TIMESHIFT_RESUME, MAX_QUALITY, LIVE_PREVIEW_PANEL, MINI_PLAYER, MULTIVIEW_TILES, MULTIVIEW_WARNING }
+private enum class Dialog { NONE, LIVE_ENGINE, LIVE_ENGINE_SOURCES, LIVE_ENGINE_SOURCE, LIVE_LATENCY_SOURCES, LIVE_LATENCY_SOURCE, LIVE_LATENCY_CUSTOM_SOURCE, VOD_ENGINE, VOD_ENGINE_SOURCES, VOD_ENGINE_SOURCE, ZOOM, VOLUME, RESET_SAVED_ZOOM, RESET_SAVED_VOLUME, RESET_SAVED_AUDIO_DELAY, SEEK_STEP, LIVE_REWIND_STEP, SUB_STYLE, SUB_LANG, AUDIO_LANG, SURROUND, FFMPEG_AUDIO, AUDIO_SYNC, OUTPUT_AUDIO_DELAY, RESUME, LIVE_LATENCY, LIVE_CUSTOM, LIVE_PREROLL, LIVE_TUNE_TIMEOUT, LIVE_TUNE_TIMEOUT_SOURCES, LIVE_TUNE_TIMEOUT_SOURCE, LIVE_PREROLL_SOURCES, LIVE_PREROLL_SOURCE, EXTERNAL_PLAYER, PREVIEW_ON_OK, RESET_PINS, RESET_LIVE_PINS, AFR_WARNING, AFR_LIVE_WARNING, AFR_PAUSE, VOD_BUFFER, VOD_TIMEOUT, VOD_RECONNECTS, TIMESHIFT_WINDOW, TIMESHIFT_LIMIT, TIMESHIFT_RESUME, MAX_QUALITY, LIVE_PREVIEW_PANEL, MINI_PLAYER, MULTIVIEW_TILES, MULTIVIEW_WARNING }
 
 /** "Auto" for 0, else seconds ("60s") — the film buffer and network timeout choices. */
 @Composable
@@ -2455,3 +2475,9 @@ private fun audioOutputName(output: tv.own.owntv.core.player.AudioOutputKind): I
     tv.own.owntv.core.player.AudioOutputKind.SPEAKER -> R.string.settings_audio_output_speaker
     tv.own.owntv.core.player.AudioOutputKind.OTHER -> R.string.settings_audio_output_other
 }
+
+/** "250 MB", "500 MB", "1 GB": Settings → Timeshift storage limit. */
+@Composable
+private fun timeshiftLimitLabel(mb: Int): String =
+    if (mb >= 1000 && mb % 1000 == 0) stringResource(R.string.fork_size_gb, mb / 1000)
+    else stringResource(R.string.fork_size_mb, mb)
