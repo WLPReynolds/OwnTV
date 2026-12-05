@@ -63,6 +63,13 @@ private fun groupOf(table: String): String? = when {
     else -> null
 }
 
+/** The guide's programmes by age, in the order measured: not yet finished, the last day, older. */
+private val GUIDE_AGES = listOf("Upcoming", "Past day", "Older past")
+private const val DAY_MS = 24L * 60 * 60 * 1000
+
+/** Catch-up schedule rows are stored under guide ids at or below this (core ArchiveGuidePlan.storeId). */
+private const val ARCHIVE_STORE_MAX_ID = -1_000_000_000L
+
 private val GROUP_ORDER = listOf("Live channels", "Movies", "Series", "Guide", "Search index", "Everything else")
 
 internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): StorageReport = withContext(Dispatchers.IO) {
@@ -73,6 +80,12 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
     // (close enough to their stored width for a share), plus a few bytes a row for its header.
     class TableStat(val name: String, val rows: Long, val bytes: Double)
     var freeBytes = 0L
+    // The guide's programmes by age, to see what keeping less of the past would save. Index =
+    // [GUIDE_AGES]; per bucket: rows, stored bytes, and rows from the providers' catch-up schedules.
+    val ageRows = LongArray(GUIDE_AGES.size)
+    val ageBytes = DoubleArray(GUIDE_AGES.size)
+    val ageArchiveRows = LongArray(GUIDE_AGES.size)
+    val now = System.currentTimeMillis()
     val stats = db.useReaderConnection { conn ->
         // Pages freed by deletes stay inside the file (nothing VACUUMs it); SQLite reuses them for new
         // rows but never hands them back to the TV. Counted exactly, and kept out of the shares below
@@ -96,6 +109,24 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
             }
             if (columns.isEmpty()) return@mapNotNull null
             val payload = columns.joinToString(" + ") { "IFNULL(length(CAST(`$it` AS BLOB)), 0)" }
+            if (table == "epg_programmes") {
+                // Upcoming = not yet finished. Catch-up schedule rows live in guide stores of their
+                // own, at ids of minus a billion and below (core ArchiveGuidePlan.storeId).
+                conn.usePrepared(
+                    "SELECT CASE WHEN stopMs > ? THEN 0 WHEN stopMs > ? THEN 1 ELSE 2 END, " +
+                        "COUNT(*), TOTAL($payload), TOTAL(sourceId <= ?) FROM epg_programmes GROUP BY 1",
+                ) { st ->
+                    st.bindLong(1, now)
+                    st.bindLong(2, now - DAY_MS)
+                    st.bindLong(3, ARCHIVE_STORE_MAX_ID)
+                    while (st.step()) {
+                        val b = st.getLong(0).toInt().coerceIn(0, GUIDE_AGES.size - 1)
+                        ageRows[b] = st.getLong(1)
+                        ageBytes[b] = st.getDouble(2) + ageRows[b] * (columns.size + 4.0)
+                        ageArchiveRows[b] = st.getDouble(3).toLong()
+                    }
+                }
+            }
             conn.usePrepared("SELECT COUNT(*), TOTAL($payload) FROM `$table`") { st ->
                 if (!st.step()) null
                 else {
@@ -120,8 +151,13 @@ internal suspend fun measureStorage(context: Context, db: OwnTVDatabase): Storag
             "Guide" -> count(rowsOf("epg_programmes"), "programmes")
             else -> null
         }
-        StoragePart(group, (usedBytes * share).toLong(), rows)
-    } + listOfNotNull(
+        val part = StoragePart(group, (usedBytes * share).toLong(), rows)
+        if (group != "Guide") listOf(part)
+        else listOf(part) + GUIDE_AGES.indices.filter { ageRows[it] > 0 }.map { b ->
+            val fromArchive = ageArchiveRows[b].takeIf { it > 0 }?.let { ", " + count(it, "from catch-up schedules") }.orEmpty()
+            StoragePart("   " + GUIDE_AGES[b], (usedBytes * ageBytes[b] / allBytes).toLong(), count(ageRows[b], "programmes") + fromArchive)
+        }
+    }.flatten() + listOfNotNull(
         StoragePart("Unused space", freeBytes, null).takeIf { freeBytes > 0 },
     )
 
