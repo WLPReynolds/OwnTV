@@ -7,6 +7,7 @@ name: Self-built debug APK
 #   2. OwnTV_Core from WLPReynolds/OwnTV_Core, substituted in through owntv.corePath;
 #   3. this app, standard (arm) debug variant, signed with the throwaway debug key. No secrets used.
 # Runs only on the selfbuilt-ci and step4-rebrand branches or by hand, so it never competes with android.yml on main.
+# Ends with Core's and the app's unit tests; their reports are uploaded as unit-test-reports.
 on:
   push:
     branches:
@@ -197,3 +198,39 @@ jobs:
           path: |
             owntv/app/build/outputs/apk/standard/release/*.apk
             release-check.txt
+
+      # ---- 5. unit tests, Core's and the app's — after the uploads, so a failing test never withholds
+      #         the APKs, but still fails the run. Reports are kept either way. ----
+      - name: Core unit tests
+        id: core_tests
+        continue-on-error: true
+        working-directory: ./core
+        run: >
+          ./gradlew :core:testDebugUnitTest :player-core:testDebugUnitTest --continue
+          -Powntv.libmpvLocalRepo=${{ github.workspace }}/libmpv/build/staging-maven
+
+      - name: App unit tests
+        id: app_tests
+        continue-on-error: true
+        working-directory: ./owntv
+        run: >
+          ./gradlew :app:testStandardDebugUnitTest --continue
+          -Powntv.corePath=${{ github.workspace }}/core
+          -Powntv.libmpvLocalRepo=${{ github.workspace }}/libmpv/build/staging-maven
+
+      - name: Upload the unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-reports
+          if-no-files-found: ignore
+          path: |
+            core/core/build/reports/tests/
+            core/player-core/build/reports/tests/
+            owntv/app/build/reports/tests/
+
+      - name: Fail the run if a unit test failed
+        if: steps.core_tests.outcome == 'failure' || steps.app_tests.outcome == 'failure'
+        run: |
+          echo "Core tests: ${{ steps.core_tests.outcome }} · App tests: ${{ steps.app_tests.outcome }}"
+          exit 1
