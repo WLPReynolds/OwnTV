@@ -68,4 +68,6 @@ The playlist refreshes now.</string>
     <string name="fork_timeshift_limit_description" translatable="false">The most space pausing and rewinding live TV may use. A UHD channel fills it faster, so it can rewind fewer minutes.</string>
     <string name="fork_size_mb" translatable="false">%1$d MB</string>
     <string name="fork_size_gb" translatable="false">%1$d GB</string>
+    <string name="fork_about_build" translatable="false">Build %1$s</string>
+    <string name="fork_about_core" translatable="false">Core %1$s</string>
 </resources>

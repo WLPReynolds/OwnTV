@@ -59,6 +59,24 @@ android {
 
         // Opt-in local diagnostic APKs keep the rolling playback trace enabled even when they are
         // release-signed (so they can update an installed production build without changing its data).
+        // Which code a build is: the app's and Core's commits and the app commit's time, shown on the
+        // About page so an installed build can be matched to the build link it came from (every CI
+        // build is versionName 99.99.99). Read from git; "local" where there is no checkout.
+        fun gitOf(dir: File, vararg args: String): String = runCatching {
+            providers.exec {
+                workingDir = dir
+                commandLine(listOf("git") + args)
+                isIgnoreExitValue = true
+            }.standardOutput.asText.get().trim()
+        }.getOrDefault("")
+        val coreDir = providers.gradleProperty("owntv.corePath").orNull?.takeIf { it.isNotBlank() }?.let(::File)
+        val appCommit = gitOf(rootDir, "rev-parse", "--short=8", "HEAD").ifBlank { "local" }
+        val coreCommit = coreDir?.let { gitOf(it, "rev-parse", "--short=8", "HEAD") }.orEmpty().ifBlank { "pinned" }
+        val commitSeconds = gitOf(rootDir, "log", "-1", "--format=%ct").toLongOrNull() ?: 0L
+        buildConfigField("String", "BUILD_COMMIT", "\"$appCommit\"")
+        buildConfigField("String", "BUILD_CORE_COMMIT", "\"$coreCommit\"")
+        buildConfigField("long", "BUILD_COMMIT_TIME_MS", "${commitSeconds * 1000}L")
+
         buildConfigField(
             "boolean",
             "DIAGNOSTIC_BUILD",

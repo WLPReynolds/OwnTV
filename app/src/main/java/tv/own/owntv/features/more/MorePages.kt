@@ -670,7 +670,9 @@ internal fun AboutPage(vm: MoreCountsViewModel, entry: FocusRequester, onOpenLan
         }
         Text(stringResource(R.string.more_about_description), style = stageText(18, 500).copy(lineHeight = 29.mpxSp), color = stageTone(Color(0xFFD3DCD8), StageColors.Body),
             modifier = Modifier.padding(top = 26.mpx).widthIn(max = 860.mpx))
-        Text(stringResource(R.string.settings_contributions), style = stageText(16, 500), color = StageColors.Dim,
+        // Which build this is (upstream's "Contributions… on GitHub" line was here): the app and Core
+        // commits and when the app commit was made, to match against a build link.
+        Text(buildStamp(sep), style = stageText(16, 500), color = StageColors.Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 10.mpx, bottom = 24.mpx).widthIn(max = 860.mpx))
         // The storage breakdown (see StorageBreakdown.kt), in place of upstream's Telegram tile and the
         // GitHub link, which this fork doesn't use.
@@ -687,4 +689,19 @@ internal fun AboutPage(vm: MoreCountsViewModel, entry: FocusRequester, onOpenLan
     if (showUpdate) {
         UpdateDialog(onDismiss = { showUpdate = false }, checkOnOpen = true)
     }
+}
+
+/** "Build f1dff0e5 · Core 2ea5bc45 · 5 Dec 2026, 22:35", the commit time in the TV's own time zone. */
+@Composable
+private fun buildStamp(sep: String): String {
+    val parts = mutableListOf(
+        stringResource(R.string.fork_about_build, BuildConfig.BUILD_COMMIT),
+        stringResource(R.string.fork_about_core, BuildConfig.BUILD_CORE_COMMIT),
+    )
+    if (BuildConfig.BUILD_COMMIT_TIME_MS > 0) {
+        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+        parts += java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, locale)
+            .format(java.util.Date(BuildConfig.BUILD_COMMIT_TIME_MS))
+    }
+    return parts.joinToString(sep)
 }
