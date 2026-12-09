@@ -18,6 +18,10 @@ on:
         description: "OwnTV_Core branch to build against (a feature branch that changes Core too)"
         required: false
         default: step4-rebrand
+      libmpv_ref:
+        description: "OwnTV_libmpv branch to build (default: its main branch)"
+        required: false
+        default: main
 
 permissions:
   contents: read
@@ -49,6 +53,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: WLPReynolds/OwnTV_libmpv
+          # Pushes build libmpv's main; a manual run can name a libmpv branch (an upstream catch-up).
+          ref: ${{ inputs.libmpv_ref || 'main' }}
           path: libmpv
 
       - name: Record exactly what was built
