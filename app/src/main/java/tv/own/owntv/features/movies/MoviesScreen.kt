@@ -17,6 +17,7 @@ import tv.own.owntv.ui.components.onDpadLeft
 import tv.own.owntv.features.categorylock.focusListAfterSheet
 import tv.own.owntv.features.live.LiveCategories
 import tv.own.owntv.core.live.ProviderTags
+import tv.own.owntv.core.live.hasFixedOrder
 import tv.own.owntv.features.live.edgeScrollSpec
 import tv.own.owntv.features.shell.components.VodCinematicBackdrop
 import tv.own.owntv.features.shell.components.VodDetailsCard
@@ -31,6 +32,7 @@ import tv.own.owntv.features.shell.components.VodOptionsMenu
 import tv.own.owntv.features.shell.components.VodPosterArt
 import tv.own.owntv.features.shell.components.VodSortMenu
 import tv.own.owntv.features.shell.components.VodSortTool
+import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
 import tv.own.owntv.features.shell.components.cinematicQualityBadges
@@ -70,6 +72,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -127,9 +130,9 @@ import tv.own.owntv.core.live.LiveKey
 fun MoviesScreen(
     onFullscreen: () -> Unit,
     onChildFocused: () -> Unit,
+    modifier: Modifier = Modifier,
     restoreFocus: Boolean = false,
     onRestored: () -> Unit = {},
-    modifier: Modifier = Modifier,
     /**
      * Pins the grid to one folder and takes the category rail away — how More → Favourites and
      * More → History show films without a second copy of this grid existing.
@@ -197,7 +200,7 @@ fun MoviesScreen(
     // un-Favourite while on the Favorites category), it's gone from the paged list, so we re-focus the
     // nearest surviving neighbour by position instead of escaping to the category rail.
     var contextMovieId by remember { mutableStateOf<Long?>(null) }
-    var contextMovieIndex by remember { mutableStateOf(-1) }
+    var contextMovieIndex by remember { mutableIntStateOf(-1) }
     val contextFocus = remember { FocusRequester() }
     val selectedProgress by vm.selectedProgress.collectAsStateWithLifecycle()
     val movieProgress by vm.movieProgress.collectAsStateWithLifecycle()
@@ -207,7 +210,9 @@ fun MoviesScreen(
     // Global external-player toggle: never mount the fullscreen in-app player (it spins up mpv)
     // when playback is handed to an external app.
     val externalPlayerOn by vm.externalPlayerOn.collectAsStateWithLifecycle()
-    val goFullscreen: () -> Unit = { if (!externalPlayerOn) onFullscreen() }
+    val goFullscreen: (MovieEntity) -> Unit = {
+        if (!externalPlayerOn || tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(it.streamUrl)) onFullscreen()
+    }
 
     val selectedIndex = railItems.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
     val selectedItem = railItems.getOrNull(selectedIndex)
@@ -221,8 +226,8 @@ fun MoviesScreen(
             val pos = vm.savedPositionMs(m)
             when {
                 resumeMode == SettingsRepository.ResumeMode.ASK && pos >= 10_000 -> resumePrompt = m to pos
-                resumeMode == SettingsRepository.ResumeMode.AUTO && pos > 0 -> { vm.play(m, pos); goFullscreen() }
-                else -> { vm.play(m, 0); goFullscreen() }
+                resumeMode == SettingsRepository.ResumeMode.AUTO && pos > 0 -> { vm.play(m, pos); goFullscreen(m) }
+                else -> { vm.play(m, 0); goFullscreen(m) }
             }
         }
     }
@@ -587,7 +592,7 @@ fun MoviesScreen(
                             modifier = Modifier.width(440.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
-                        VodSortTool(sortMode, Modifier.focusRequester(sortFocus)) { sortOpen = true }
+                        VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
                         StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
                         Spacer(Modifier.weight(1f))
                         StageKeyHints(listOf(playHint, optionsHint, "◀" to stringResource(R.string.content_category_browser_title)))
@@ -700,7 +705,11 @@ fun MoviesScreen(
                         modifier = Modifier.weight(1f).focusRequester(listSearchFocus).then(searchLeft),
                         onEditingChange = { searchEditing = it },
                     )
-                    StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                    if (selectedKey.hasFixedOrder) {
+                        VodFixedSortTool(Modifier.focusRequester(sortFocus))
+                    } else {
+                        StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                    }
                     StageSegmented(
                         options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
                         selected = if (viewMode == SettingsRepository.VodViewMode.LIST) 1 else 0,
@@ -864,8 +873,8 @@ fun MoviesScreen(
     resumePrompt?.let { (m, pos) ->
         ResumeDialog(
             positionMs = pos,
-            onResume = { resumePrompt = null; vm.play(m, pos); goFullscreen() },
-            onStartOver = { resumePrompt = null; vm.play(m, 0); goFullscreen() },
+            onResume = { resumePrompt = null; vm.play(m, pos); goFullscreen(m) },
+            onStartOver = { resumePrompt = null; vm.play(m, 0); goFullscreen(m) },
             onDismiss = { resumePrompt = null },
         )
     }
@@ -889,7 +898,7 @@ fun MoviesScreen(
                 trailerKey?.let { contextMovie = null; trailerTitle = m.name; trailerVideoKey = it }
             })
             // One-off external playback, independent of the global "External player" toggle.
-            add(MenuAction("play_external", stringResource(R.string.content_play_external_short), OwnTVIcon.EXTERNAL, group = VodGroupWatch) {
+            if (!tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(m.streamUrl)) add(MenuAction("play_external", stringResource(R.string.content_play_external_short), OwnTVIcon.EXTERNAL, group = VodGroupWatch) {
                 contextMovie = null; vm.playExternal(m)
             })
             add(MenuAction("favourite", stringResource(if (favoriteIds.contains(m.id)) R.string.content_remove_favourite else R.string.content_add_favourite), OwnTVIcon.FAVORITE, group = VodGroupLibrary) {
@@ -939,6 +948,9 @@ fun MoviesScreen(
                     contextMovie = null; setTmdbNameMovie = m
                 })
             }
+            add(MenuAction(tv.own.owntv.core.menu.CHECK_THEINTRODB_ACTION, stringResource(R.string.content_check_theintrodb), OwnTVIcon.SKIP_NEXT, group = VodGroupDetails) {
+                contextMovie = null; tv.own.owntv.features.settings.TheIntroDbCheckRequests.movie(m)
+            })
             add(MenuAction("delete_subtitles", stringResource(R.string.content_delete_subtitles), OwnTVIcon.SUBTITLE, group = VodGroupDetails) {
                 if (contextMovieSubs.isNotEmpty()) showDeleteSubs = true
             })

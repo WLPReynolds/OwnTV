@@ -70,4 +70,7 @@ The playlist refreshes now.</string>
     <string name="fork_size_gb" translatable="false">%1$d GB</string>
     <string name="fork_about_build" translatable="false">Build %1$s</string>
     <string name="fork_about_core" translatable="false">Core %1$s</string>
+    <!-- Moved from values/strings.xml, which upstream removed on 2026-12 (its search strings were unused). -->
+    <string name="content_key_categories" translatable="false">Categories</string>
+    <string name="content_epg_matching_progress" translatable="false">Matching… %1$s / %2$s</string>
 </resources>

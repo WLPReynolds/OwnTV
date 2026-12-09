@@ -9,6 +9,7 @@ import tv.own.owntv.ui.theme.mpx
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,9 +36,9 @@ import androidx.compose.foundation.background
 class InAppToastState {
     internal var message by mutableStateOf<String?>(null)
         private set
-    internal var tick by mutableStateOf(0L)
+    internal var tick by mutableLongStateOf(0L)
         private set
-    internal var durationMs by mutableStateOf(DEFAULT_DURATION_MS)
+    internal var durationMs by mutableLongStateOf(DEFAULT_DURATION_MS)
         private set
 
     fun show(text: String, durationMs: Long = DEFAULT_DURATION_MS) {

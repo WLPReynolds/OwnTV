@@ -18,6 +18,7 @@ import androidx.compose.ui.layout.layout
 import tv.own.owntv.features.categorylock.focusListAfterSheet
 import tv.own.owntv.features.live.LiveCategories
 import tv.own.owntv.core.live.ProviderTags
+import tv.own.owntv.core.live.hasFixedOrder
 import tv.own.owntv.features.live.edgeScrollSpec
 import tv.own.owntv.features.shell.components.VodCinematicBackdrop
 import tv.own.owntv.features.shell.components.VodDetailsCard
@@ -32,6 +33,7 @@ import tv.own.owntv.features.shell.components.VodOptionsMenu
 import tv.own.owntv.features.shell.components.VodPosterArt
 import tv.own.owntv.features.shell.components.VodSortMenu
 import tv.own.owntv.features.shell.components.VodSortTool
+import tv.own.owntv.features.shell.components.VodFixedSortTool
 import tv.own.owntv.features.shell.components.VodStepper
 import tv.own.owntv.features.shell.components.VodTitleInfo
 import tv.own.owntv.features.shell.components.cinematicQualityBadges
@@ -159,9 +161,9 @@ import tv.own.owntv.core.live.LiveKey
 fun SeriesScreen(
     onFullscreen: () -> Unit,
     onChildFocused: () -> Unit,
+    modifier: Modifier = Modifier,
     restoreFocus: Boolean = false,
     onRestored: () -> Unit = {},
-    modifier: Modifier = Modifier,
     /**
      * Pins the grid to one folder and takes the category rail away — how More → Favourites and
      * More → History show shows without a second copy of this grid existing.
@@ -288,7 +290,7 @@ private fun SeriesGrid(
     // un-Favourite while on the Favorites category), it's gone from the paged list, so we re-focus the
     // nearest surviving neighbour by position instead of escaping to the category rail.
     var contextSeriesId by remember { mutableStateOf<Long?>(null) }
-    var contextSeriesIndex by remember { mutableStateOf(-1) }
+    var contextSeriesIndex by remember { mutableIntStateOf(-1) }
     val contextFocus = remember { androidx.compose.ui.focus.FocusRequester() }
 
     val selectedIndex = railItems.indexOfFirst { it.key == selectedKey }.coerceAtLeast(0)
@@ -660,7 +662,7 @@ private fun SeriesGrid(
                             modifier = Modifier.width(440.mpx).focusRequester(listSearchFocus).then(searchLeft),
                             onEditingChange = { searchEditing = it },
                         )
-                        VodSortTool(sortMode, Modifier.focusRequester(sortFocus)) { sortOpen = true }
+                        VodSortTool(sortMode, selectedKey.hasFixedOrder, Modifier.focusRequester(sortFocus)) { sortOpen = true }
                         StageTool(text = stringResource(R.string.content_category_browser_title), icon = OwnTVIcon.LIST, onClick = { categoriesOpen = true })
                         Spacer(Modifier.weight(1f))
                         StageKeyHints(listOf(playHint, optionsHint, "◀" to stringResource(R.string.content_category_browser_title)))
@@ -770,7 +772,11 @@ private fun SeriesGrid(
                         modifier = Modifier.weight(1f).focusRequester(listSearchFocus).then(searchLeft),
                         onEditingChange = { searchEditing = it },
                     )
-                    StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                    if (selectedKey.hasFixedOrder) {
+                        VodFixedSortTool(Modifier.focusRequester(sortFocus))
+                    } else {
+                        StageTool(text = null, icon = OwnTVIcon.SORT, value = vodSortLabel(sortMode), trailingIcon = OwnTVIcon.CHEVRON_DOWN, onClick = { sortOpen = true }, modifier = Modifier.focusRequester(sortFocus))
+                    }
                     StageSegmented(
                         options = listOf(stringResource(R.string.settings_view_grid), stringResource(R.string.settings_view_list)),
                         selected = if (viewMode == SettingsRepository.VodViewMode.LIST) 1 else 0,
@@ -977,6 +983,9 @@ private fun SeriesGrid(
                     contextSeries = null; setTmdbNameSeries = s
                 })
             }
+            add(MenuAction(tv.own.owntv.core.menu.CHECK_THEINTRODB_ACTION, stringResource(R.string.content_check_theintrodb), OwnTVIcon.SKIP_NEXT, group = VodGroupDetails) {
+                contextSeries = null; tv.own.owntv.features.settings.TheIntroDbCheckRequests.series(s)
+            })
         }
         VodOptionsMenu(
             title = s.name,
@@ -1207,6 +1216,7 @@ private fun buildEpisodeDetails(
     tmdbWins: Boolean,
 ): tv.own.owntv.features.shell.components.MediaDetailsUi {
     val still = tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath ?: meta?.posterPath)
+        ?: ep.imageUrl?.takeIf { it.isNotBlank() }
     val title = if (tmdbWins) meta?.title?.takeIf { it.isNotBlank() } ?: episodeDisplayTitle(ep) else episodeDisplayTitle(ep)
     val plot = if (tmdbWins) meta?.overview ?: ep.plot else ep.plot?.takeIf { it.isNotBlank() } ?: meta?.overview
     val metaLine = listOfNotNull(
@@ -1347,7 +1357,9 @@ private fun EpisodeView(
     // Global external-player toggle: never mount the fullscreen in-app player (it spins up mpv)
     // when playback is handed to an external app.
     val externalPlayerOn by vm.externalPlayerOn.collectAsStateWithLifecycle()
-    val goFullscreen: () -> Unit = { if (!externalPlayerOn) onFullscreen() }
+    val goFullscreen: (EpisodeEntity) -> Unit = {
+        if (!externalPlayerOn || tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(it.streamUrl)) onFullscreen()
+    }
     val scope = rememberCoroutineScope()
     // CH+- key paging for the episodes.
     val settingsVm: tv.own.owntv.features.settings.SettingsViewModel = koinViewModel()
@@ -1361,8 +1373,8 @@ private fun EpisodeView(
             val pos = vm.savedPositionMs(ep)
             when {
                 resumeMode == SettingsRepository.ResumeMode.ASK && pos >= 10_000 -> resumePrompt = ep to pos
-                resumeMode == SettingsRepository.ResumeMode.AUTO && pos > 0 -> { vm.playEpisode(ep, pos); goFullscreen() }
-                else -> { vm.playEpisode(ep, 0); goFullscreen() }
+                resumeMode == SettingsRepository.ResumeMode.AUTO && pos > 0 -> { vm.playEpisode(ep, pos); goFullscreen(ep) }
+                else -> { vm.playEpisode(ep, 0); goFullscreen(ep) }
             }
         }
     }
@@ -1629,7 +1641,7 @@ private fun EpisodeView(
                                 onLongClick = { openMenu(ep) },
                                 width = tileW, height = tileW * (189f / 336f),
                                 modifier = epModifierFor(index, ep),
-                            ) { filter -> EpisodeStill(episodeStillUrl(meta, series, "w780"), filter) }
+                            ) { filter -> EpisodeStill(episodeStillUrl(ep, meta, series, "w780"), filter) }
                         }
                     }
                 }
@@ -1656,7 +1668,7 @@ private fun EpisodeView(
                                 modifier = epModifierFor(index, ep).fillMaxWidth(),
                             ) { focused ->
                                 Box(Modifier.size(224.mpx, 126.mpx).clip(RoundedCornerShape(14.mpx))) {
-                                    EpisodeStill(episodeStillUrl(meta, series, "w300"), null)
+                                    EpisodeStill(episodeStillUrl(ep, meta, series, "w300"), null)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(
@@ -1716,9 +1728,11 @@ private fun EpisodeView(
         val watched = ep.id in completedIds
         val actions = buildList {
             add(MenuAction("play_start", stringResource(R.string.content_play_from_start), OwnTVIcon.PLAY, group = VodGroupWatch) {
-                contextEpisode = null; vm.playEpisode(ep, 0); goFullscreen()
+                contextEpisode = null
+                vm.playEpisode(ep, 0)
+                goFullscreen(ep)
             })
-            add(MenuAction("play_external", stringResource(R.string.content_play_external_short), OwnTVIcon.EXTERNAL, group = VodGroupWatch) {
+            if (!tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(ep.streamUrl)) add(MenuAction("play_external", stringResource(R.string.content_play_external_short), OwnTVIcon.EXTERNAL, group = VodGroupWatch) {
                 contextEpisode = null; vm.playEpisodeExternal(ep)
             })
             add(MenuAction("download", stringResource(R.string.content_download), OwnTVIcon.DOWNLOADS, group = VodGroupLibrary) {
@@ -1741,6 +1755,9 @@ private fun EpisodeView(
                     vm.refetchEpisodeMeta(series, ep)
                 })
             }
+            add(MenuAction(tv.own.owntv.core.menu.CHECK_THEINTRODB_ACTION, stringResource(R.string.content_check_theintrodb), OwnTVIcon.SKIP_NEXT, group = VodGroupDetails) {
+                contextEpisode = null; tv.own.owntv.features.settings.TheIntroDbCheckRequests.series(series, ep)
+            })
             add(MenuAction("delete_subtitles", stringResource(R.string.content_delete_subtitles), OwnTVIcon.SUBTITLE, group = VodGroupDetails) {
                 if (contextEpisodeSubs.isNotEmpty()) showEpisodeDeleteSubs = true
             })
@@ -1749,7 +1766,7 @@ private fun EpisodeView(
         VodOptionsMenu(
             title = stringResource(R.string.content_episode_numbered, localizedInteger(ep.episodeNumber, grouping = false), title),
             subtitle = series.name + " · " + if (ep.seasonNumber == 0) stringResource(R.string.content_season_specials) else stringResource(R.string.content_season, ep.seasonNumber),
-            posterUrl = episodeStillUrl(seasonMeta[ep.id], series, "w300"),
+            posterUrl = episodeStillUrl(ep, seasonMeta[ep.id], series, "w300"),
             x = 1290f,
             menu = ContentMenu.EPISODE,
             actions = actions,
@@ -1817,6 +1834,9 @@ private fun EpisodeView(
                     openWindow(); setTmdbName = true
                 })
             }
+            add(MenuAction(tv.own.owntv.core.menu.CHECK_THEINTRODB_ACTION, stringResource(R.string.content_check_theintrodb), OwnTVIcon.SKIP_NEXT, group = VodGroupDetails) {
+                close(); tv.own.owntv.features.settings.TheIntroDbCheckRequests.series(series)
+            })
         }
         VodOptionsMenu(
             title = series.name,
@@ -1895,8 +1915,8 @@ private fun EpisodeView(
     resumePrompt?.let { (ep, pos) ->
         ResumeDialog(
             positionMs = pos,
-            onResume = { resumePrompt = null; vm.playEpisode(ep, pos); goFullscreen() },
-            onStartOver = { resumePrompt = null; vm.playEpisode(ep, 0); goFullscreen() },
+            onResume = { resumePrompt = null; vm.playEpisode(ep, pos); goFullscreen(ep) },
+            onStartOver = { resumePrompt = null; vm.playEpisode(ep, 0); goFullscreen(ep) },
             onDismiss = { resumePrompt = null },
         )
     }
@@ -1969,14 +1989,16 @@ private fun EpisodesBackdrop(url: String?, modifier: Modifier = Modifier) {
 }
 
 /**
- * An episode's picture: TMDB's still, else the show's backdrop (16:9 like the still), else its poster.
- * The provider stores no episode image, so the show's art only stands in for a missing still.
+ * An episode's picture: TMDB's still, else the provider's own picture of the episode, else the show's
+ * backdrop (16:9 like the still), else its poster. The show's art only stands in for a missing still.
  */
 private fun episodeStillUrl(
+    ep: EpisodeEntity,
     meta: tv.own.owntv.core.database.entity.MetadataCacheEntity?,
     series: SeriesEntity,
     size: String,
 ): String? = tv.own.owntv.core.metadata.MetadataImages.backdrop(meta?.backdropPath, size = size)
+    ?: ep.imageUrl?.takeIf { it.isNotBlank() }
     ?: series.backdropUrl?.takeIf { it.isNotBlank() } ?: series.posterUrl?.takeIf { it.isNotBlank() }
 
 @Composable

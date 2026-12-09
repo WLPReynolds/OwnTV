@@ -31,6 +31,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import tv.own.owntv.core.customize.SectionCustomizations
 import tv.own.owntv.core.database.dao.ChannelDao
 import tv.own.owntv.core.database.dao.EpgDao
@@ -42,16 +43,18 @@ import tv.own.owntv.core.epg.EpgAutoMatcher
 import tv.own.owntv.core.epg.GuideCandidate
 import tv.own.owntv.core.epg.GuideCandidates
 import tv.own.owntv.core.model.SourceType
+import tv.own.owntv.core.live.serialize
+import tv.own.owntv.features.live.LiveCategoryMemory
+import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.core.parser.XtreamClient
 import tv.own.owntv.core.customize.CustomizationStore
 import tv.own.owntv.core.customize.CustomizeKeys
 import tv.own.owntv.core.customize.railCategories
 import tv.own.owntv.core.database.entity.ChannelEntity
 import tv.own.owntv.core.database.entity.EpgProgrammeEntity
+import tv.own.owntv.core.database.entity.nameKeyOf
 import tv.own.owntv.core.model.MediaType
 import tv.own.owntv.core.network.ConnectivityObserver
-import tv.own.owntv.core.repository.EpgRepository
-import tv.own.owntv.core.repository.SourceRepository
 import tv.own.owntv.core.repository.activeSourceIds
 import tv.own.owntv.core.settings.SettingsRepository
 import tv.own.owntv.core.settings.GuideWidthShares
@@ -93,11 +96,10 @@ data class EpgUiState(
  */
 class EpgViewModel(
     private val settings: SettingsRepository,
-    private val sourceRepository: SourceRepository,
     private val channelDao: ChannelDao,
     private val epgDao: EpgDao,
     private val profileDao: ProfileDao,
-    private val epgRepository: EpgRepository,
+    private val guideMatches: tv.own.owntv.core.epg.GuideMatches,
     private val epgSourceStore: tv.own.owntv.core.epg.EpgSourceStore,
     private val connectivity: ConnectivityObserver,
     private val customize: CustomizationStore,
@@ -256,6 +258,76 @@ class EpgViewModel(
     private val _categoryFilter = MutableStateFlow<tv.own.owntv.core.live.LiveKey?>(null)
     val categoryFilter: StateFlow<tv.own.owntv.core.live.LiveKey?> = _categoryFilter.asStateFlow()
 
+    /**
+     * The Guide's own remembered category, per profile — the same machinery Live TV uses, so the
+     * section reopens on the list the user left. Only a pick is saved: a startup choice or the jump to
+     * the playing channel's folder must not replace it. With "TV Guide follows Live TV" on, Live TV's
+     * memory is the one that opens the Guide, and the pick is still written here so turning the switch
+     * off lands where the Guide was left rather than on All.
+     */
+    private val categoryMemory = LiveCategoryMemory(viewModelScope) {
+        settings.setLastGuideCategory(it.serialize())
+    }
+
+    /** A category picked in the Guide: shown and remembered. */
+    fun selectCategoryFilter(key: tv.own.owntv.core.live.LiveKey?) {
+        categoryMemory.picked(key ?: tv.own.owntv.core.live.LiveKey.All)
+        placeCategoryFilter(key)
+    }
+
+    /** A category the app put on screen (a startup mode, the playing channel's folder): never saved. */
+    fun placeCategoryFilter(key: tv.own.owntv.core.live.LiveKey?) {
+        categoryMemory.placed()
+        val next = key.takeUnless { it == tv.own.owntv.core.live.LiveKey.All }
+        _categoryFilter.value = next
+        // The list on screen belongs to another category until the reload lands: say so at once, so the
+        // screen covers it instead of showing, say, Favourites under the TV Guide's Sports.
+        _switchingCategory.value = builtFilter !== NotBuilt && next != builtFilter && _state.value.channels.isNotEmpty()
+    }
+
+    /**
+     * Puts the Guide's remembered category back, checked against the rail [rail] builds — the complete
+     * list for this profile, not the placeholder one, or a folder that still exists would look gone.
+     * Returns the list it placed, or null when there was nothing to restore (or the rail did not
+     * arrive, in which case the Guide keeps All rather than wait on its first load for ever). Not a
+     * pick, so nothing is saved.
+     *
+     * A category already on screen is never replaced: this view model outlives the screen, so a value
+     * here is the user's own last choice on a later mount, and the read is repeated after the wait for
+     * the rail because a pick can land while that is still running.
+     */
+    suspend fun restoreOwnCategory(
+        rail: suspend () -> List<LiveRailItem>,
+    ): tv.own.owntv.core.live.LiveKey? {
+        if (_categoryFilter.value != null) return null
+        val stored = settings.lastGuideCategory.first().ifBlank { return null }
+        val list = withTimeoutOrNull(GUIDE_RAIL_WAIT_MS) { rail() } ?: return null
+        if (_categoryFilter.value != null) return null
+        val key = LiveCategoryMemory.restoreKey(stored, list) ?: return null
+        placeCategoryFilter(key)
+        return key
+    }
+
+    /**
+     * The category the Guide opens on, placed before its first load: Live TV's while "TV Guide follows
+     * Live TV" is on, otherwise the Guide's own remembered one. Decided here with a real read of the
+     * setting — the screen's `guideFollowsLive` state starts at `false` and has not had DataStore's
+     * answer yet on the first frame of a cold start, which would open the Guide on All exactly when the
+     * remembered category matters most.
+     *
+     * [liveOpening] and [rail] are LiveViewModel's, which this view model does not hold. Returns true
+     * when a category was placed, so a caller can fall back to the channel's own folder.
+     */
+    suspend fun placeOpeningCategory(
+        liveOpening: suspend () -> tv.own.owntv.core.live.LiveKey?,
+        rail: suspend () -> List<LiveRailItem>,
+    ): Boolean {
+        if (!settings.guideFollowsLiveCategory.first()) return restoreOwnCategory(rail) != null
+        val key = liveOpening() ?: return false
+        placeCategoryFilter(key)
+        return true
+    }
+
     val guideWidthShares: StateFlow<GuideWidthShares?> = combine(
         settings.guideWidthEnabled,
         settings.guideWidthShares,
@@ -264,14 +336,6 @@ class EpgViewModel(
 
     /** The TV Guide's own category while the side menu's Favourites borrows this view model. */
     var guideCategoryBeforeFavourites: tv.own.owntv.core.live.LiveKey? = null
-
-    fun setCategoryFilter(key: tv.own.owntv.core.live.LiveKey?) {
-        val next = key.takeUnless { it == tv.own.owntv.core.live.LiveKey.All }
-        _categoryFilter.value = next
-        // The list on screen belongs to another category until the reload lands: say so at once, so the
-        // screen covers it instead of showing, say, Favourites under the TV Guide's Sports.
-        _switchingCategory.value = builtFilter !== NotBuilt && next != builtFilter && _state.value.channels.isNotEmpty()
-    }
 
     /** The category the list on screen was built for ([NotBuilt] before the first load). */
     @Volatile private var builtFilter: Any? = NotBuilt
@@ -296,6 +360,7 @@ class EpgViewModel(
     // unhide in Settings brings the channel back as usual.
     private val justHidden: MutableSet<Long> = java.util.Collections.synchronizedSet(HashSet())
     private val hiddenWritten: MutableSet<Long> = java.util.Collections.synchronizedSet(HashSet())
+
     private val _state = MutableStateFlow(EpgUiState())
     val state: StateFlow<EpgUiState> = _state.asStateFlow()
 
@@ -341,6 +406,9 @@ class EpgViewModel(
      * ([tv.own.owntv.core.epg.ArchiveGuideFiller]).
      */
     fun requestArchiveGuide(channel: ChannelEntity) = archiveGuide.request(channel, custom.value)
+
+    /** The id of a channel whose past days just arrived from its provider's archive. */
+    val archiveGuideAdded: kotlinx.coroutines.flow.SharedFlow<Long> get() = archiveGuide.added
 
     /** Drop the cached rows of one channel (every shift), so the next read of that row goes to the DB. */
     private fun dropRows(channelId: Long) {
@@ -427,8 +495,8 @@ class EpgViewModel(
 
     /** One channel's programmes from [dayStart] for a day, whole — synopsis and details — for the
      *  Program details page. Not cached: the page reads one day at a time, on demand. */
-    suspend fun dayProgrammes(channel: ChannelEntity, dayStart: Long): List<EpgProgrammeEntity> =
-        guideReader.row(channel, custom.value, epgOffset.value, dayStart, dayStart + DAY_MS, withText = true)
+    suspend fun dayProgrammes(channel: ChannelEntity, dayStart: Long, dayEnd: Long = dayStart + DAY_MS): List<EpgProgrammeEntity> =
+        guideReader.row(channel, custom.value, epgOffset.value, dayStart, dayEnd, withText = true)
 
     /** The whole programme — synopsis and details — for the programme block (the grid load drops both). */
     suspend fun programmeFull(programmeId: Long): EpgProgrammeEntity? =
@@ -571,9 +639,11 @@ class EpgViewModel(
     var lastTunedChannelId: Long? = null
         private set
 
-    /** Set when the player closes. The guide is not on screen while the player is, so the mark is kept here:
-     *  the next focus restore goes to the channel that was playing and arms its preview. */
-    var playerClosed: Boolean = false
+    /** Set when the app itself put a channel on screen — the player closing, or a startup mode opening
+     *  the Guide on a channel. The guide is not on screen while the player is, so the mark is kept here:
+     *  the next focus restore goes to that channel, opens its own category if the list on screen does not
+     *  hold it, and arms its preview. */
+    var focusPlayingOnLoad: Boolean = false
 
     /** Record that this channel was tuned from the guide, so focus returns to its row on Back.
      *  Call this before delegating playback to liveVm, so lastTunedChannelId is set correctly. */
@@ -728,45 +798,35 @@ class EpgViewModel(
         }
     }
 
-    /**
-     * Save a whole run's matches in ONE write. Each [CustomizationStore.setEpgMatch] re-reads, rewrites
-     * and re-saves the profile's entire customisation, so a lineup of a few thousand matches made that
-     * many writes of an ever-growing list — minutes on a television, with the Guide still saying
-     * "Matching…" until the last one landed. Same ids, same normalisation, one write.
-     */
-    private suspend fun saveEpgMatches(profileId: Long, matches: Collection<Pair<String, String>>) {
-        val clean = matches.mapNotNull { (key, epgId) ->
-            epgId.trim().lowercase().takeIf { it.isNotEmpty() }?.let { key to it }
-        }.toMap()
-        if (clean.isEmpty()) return
-        customize.update(profileId, MediaType.LIVE) { it.copy(epgMatches = it.epgMatches + clean) }
-    }
-
     /** Set/clear a channel's manual EPG match (null clears → auto-match), then reload the guide. */
     fun setEpgMatch(channel: ChannelEntity, epgChannelId: String?) {
         viewModelScope.launch {
             val pid = settings.activeProfileId.first()
-            customize.setEpgMatch(pid, MediaType.LIVE, CustomizeKeys.channel(channel), epgChannelId)
-            if (epgChannelId != null) fillMatchedInBackground(listOf(epgChannelId)) else load()
+            if (!epgChannelId.isNullOrBlank()) {
+                matchInBackground(pid, mapOf(CustomizeKeys.channel(channel) to epgChannelId))
+            } else {
+                customize.setEpgMatch(pid, MediaType.LIVE, CustomizeKeys.channel(channel), null)
+                load()
+            }
         }
     }
 
-    /** Fill in matched channels' programmes from the cached XMLTV (no network) and refresh the guide — in the
-     *  BACKGROUND so the match action/spinner returns instantly and doesn't wait on a full cache re-parse. */
-    private fun fillMatchedInBackground(epgIds: Collection<String>) {
+    /**
+     * Save [matches] (channel key → guide id) in one write and fill their programmes — core's
+     * [tv.own.owntv.core.epg.GuideMatches], which also queues a guide re-sync for what the cached guide
+     * cannot give — then refresh the guide. In the BACKGROUND, so the match action/spinner returns at once.
+     */
+    private fun matchInBackground(profileId: Long, matches: Map<String, String>) {
         viewModelScope.launch {
-            val ids = epgIds.map { it.trim().lowercase() }.filterTo(HashSet()) { it.isNotBlank() }
+            val ids = matches.values.map { it.trim().lowercase() }.filterTo(HashSet()) { it.isNotBlank() }
             if (ids.isEmpty()) return@launch
-            // One cache pass for the whole set; only re-sync over the network if the cache is gone/stale
-            // (returns false when it held none of the matched channels' programmes).
-            val handled = runCatching { epgRepository.storeProgrammesForIdsFromCache(ids) }.getOrDefault(false)
-            if (!handled) runCatching { refreshAllEpgFromNetwork() }
+            val fetching = runCatching { guideMatches.match(profileId, matches) }.getOrDefault(false)
             load(fresh = true)
             // Single-channel match (manual pick / review Accept / single auto-match): if the feed has no
             // current-or-upcoming programmes for it, its guide row will be empty even though the match
             // succeeded — say so, instead of leaving the user staring at a blank row (the provider simply
-            // hasn't published a current schedule for that channel).
-            if (ids.size == 1) {
+            // hasn't published a current schedule for that channel). Not while a re-sync is on its way.
+            if (ids.size == 1 && !fetching) {
                 val upcoming = runCatching { epgDao.countUpcomingForChannel(ids.first(), System.currentTimeMillis()) }.getOrDefault(1)
                 if (upcoming == 0) {
                     _matchSummary.value = EpgMatchSummary.MatchedNoProgrammes
@@ -775,12 +835,6 @@ class EpgViewModel(
         }
     }
 
-
-    private suspend fun refreshAllEpgFromNetwork() {
-        val pid = settings.activeProfileId.first()
-        if (pid >= 0) sourceRepository.observeSources(pid).first().forEach { runCatching { epgRepository.refresh(it) } }
-        epgSourceStore.getAll().forEach { runCatching { epgRepository.refreshUrl(it.id, it.url, it.userAgent) } }
-    }
 
     // ---- Smart EPG matching: scan channels with no working guide and match them by name ----
 
@@ -893,9 +947,6 @@ class EpgViewModel(
                 )
                 if (!outcome.hadCandidates) { finishRun(EpgMatchSummary.NoData); return@launch }
 
-                // Persist the confident hits — in one write, see [saveEpgMatches].
-                saveEpgMatches(pid, outcome.applied)
-
                 runApplied = outcome.applied.map { it.second }
                 openReview(outcome.review.map {
                     EpgMatchSuggestion(it.channel, it.epgChannelId, it.displayName, it.score)
@@ -909,7 +960,8 @@ class EpgViewModel(
                         EpgMatchSummary.MatchedNoProgrammes
                     else -> EpgMatchSummary.AutoMatched(applied, outcome.review.size)
                 })
-                if (applied > 0) fillMatchedInBackground(outcome.applied.map { it.second }) // off the spinner
+                // The confident hits, saved in one write and filled off the spinner.
+                if (applied > 0) matchInBackground(pid, outcome.applied.toMap())
             } finally {
                 _matching.value = false
                 _matchProgress.value = null
@@ -949,10 +1001,9 @@ class EpgViewModel(
     fun acceptSuggestion(s: EpgMatchSuggestion) {
         viewModelScope.launch {
             val pid = settings.activeProfileId.first()
-            customize.setEpgMatch(pid, MediaType.LIVE, CustomizeKeys.channel(s.channel), s.epgChannelId)
             _review.value = _review.value.filterNot { it.channel.id == s.channel.id }
             includeLogosIfTicked(listOf(s.epgChannelId))
-            fillMatchedInBackground(listOf(s.epgChannelId))
+            matchInBackground(pid, mapOf(CustomizeKeys.channel(s.channel) to s.epgChannelId))
         }
     }
 
@@ -967,10 +1018,9 @@ class EpgViewModel(
         if (all.isEmpty()) return
         viewModelScope.launch {
             val pid = settings.activeProfileId.first()
-            saveEpgMatches(pid, all.map { CustomizeKeys.channel(it.channel) to it.epgChannelId })
             _review.value = emptyList()
             includeLogosIfTicked(all.map { it.epgChannelId })
-            fillMatchedInBackground(all.map { it.epgChannelId })
+            matchInBackground(pid, all.associate { CustomizeKeys.channel(it.channel) to it.epgChannelId })
         }
     }
 
@@ -1384,20 +1434,20 @@ class EpgViewModel(
         val generation = readGeneration
         val channels = when (filter) {
             is tv.own.owntv.core.live.LiveKey.Folder ->
-                if (showEmpty) channelDao.channelsForGuideInCategory(playlistIds, filter.id, query, MAX_CHANNELS)
-                else channelDao.channelsWithGuideInCategory(ids, filter.id, query, MAX_CHANNELS)
+                if (showEmpty) channelDao.channelsForGuideInCategory(playlistIds, filter.id, nameKeyOf(query), MAX_CHANNELS)
+                else channelDao.channelsWithGuideInCategory(ids, filter.id, nameKeyOf(query), MAX_CHANNELS)
             tv.own.owntv.core.live.LiveKey.Catchup ->
-                if (showEmpty) channelDao.channelsForGuideCatchup(playlistIds, query, MAX_CHANNELS)
-                else channelDao.channelsWithGuideCatchup(ids, query, MAX_CHANNELS)
+                if (showEmpty) channelDao.channelsForGuideCatchup(playlistIds, nameKeyOf(query), MAX_CHANNELS)
+                else channelDao.channelsWithGuideCatchup(ids, nameKeyOf(query), MAX_CHANNELS)
             null, tv.own.owntv.core.live.LiveKey.All ->
-                if (showEmpty) channelDao.channelsForGuide(playlistIds, query, MAX_CHANNELS)
-                else channelDao.channelsWithGuide(ids, query, MAX_CHANNELS)
+                if (showEmpty) channelDao.channelsForGuide(playlistIds, nameKeyOf(query), MAX_CHANNELS)
+                else channelDao.channelsWithGuide(ids, nameKeyOf(query), MAX_CHANNELS)
             // Favourites, History, a custom category: their channels by id, in batches under SQLite's
             // parameter ceiling, then back into the one order the single queries give.
             else -> memberIds.orEmpty().toList().chunked(QUERY_CHUNK)
                 .flatMap { chunk ->
-                    if (showEmpty) channelDao.channelsForGuideByIds(playlistIds, chunk, query)
-                    else channelDao.channelsWithGuideByIds(ids, chunk, query)
+                    if (showEmpty) channelDao.channelsForGuideByIds(playlistIds, chunk, nameKeyOf(query))
+                    else channelDao.channelsWithGuideByIds(ids, chunk, nameKeyOf(query))
                 }
                 .sortedWith(compareBy<ChannelEntity, Int?>(nullsFirst<Int>()) { it.number }.thenBy { it.name })
                 .take(MAX_CHANNELS)
@@ -1497,6 +1547,10 @@ class EpgViewModel(
         private const val CATCHUP_LOOKBACK_CAP_MS = 7L * 24 * 60 * 60 * 1000
         // Generous safety bound only (rows load lazily, so this is about the channel list itself).
         private const val MAX_CHANNELS = 20_000
+        // How long the Guide may wait for the complete category rail when restoring its remembered
+        // list. Past it the Guide opens on All rather than hold its first load, which on a large
+        // playlist would look like a blank screen.
+        private const val GUIDE_RAIL_WAIT_MS = 2_000L
         // Cap the candidate set the bulk matcher scans against (keeps the O(channels×candidates) scan bounded).
         // Bound values sent to a single `IN (...)`. SQLite's parameter ceiling is 999 on older
         // Android; core chunks its own bulk lookups at the same size.

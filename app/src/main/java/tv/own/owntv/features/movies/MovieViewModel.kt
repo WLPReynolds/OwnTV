@@ -72,6 +72,7 @@ import tv.own.owntv.features.customize.MoveTarget
 import tv.own.owntv.core.customize.CategoryRestorePlan
 import tv.own.owntv.core.customize.planCategoryRestore
 import tv.own.owntv.core.customize.restoreCategoryToDefault
+import tv.own.owntv.core.database.entity.nameKeyOf
 import tv.own.owntv.features.live.LiveRailItem
 import tv.own.owntv.core.download.DownloadManager
 import tv.own.owntv.core.storage.StorageAccess
@@ -108,6 +109,10 @@ class MovieViewModel(
     private val externalPlayerLauncher: tv.own.owntv.core.player.ExternalPlayerLauncher,
     private val streamUrlResolver: tv.own.owntv.core.stalker.StreamUrlResolver,
     private val subtitleController: tv.own.owntv.core.subtitles.SubtitleController,
+    /** Leaving during the end credits saves the film as finished. */
+    private val skip: tv.own.owntv.player.SkipSegmentController,
+    /** A Jellyfin film's resume point and watched state, fetched fresh when the film is selected. */
+    private val jellyfinProgress: tv.own.owntv.core.jellyfin.JellyfinProgress,
 ) : ViewModel() {
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
@@ -319,6 +324,7 @@ class MovieViewModel(
             if (m == null) { emit(null); return@transformLatest }
             resolvedMeta[m.id]?.let { emit(MovieMeta(m.id, it)); return@transformLatest }
             delay(tv.own.owntv.core.metadata.MetadataRepository.FOCUS_DEBOUNCE_MS)
+            jellyfinProgress.refreshTitle(MediaType.MOVIE, m.id)
             val cache = runCatching { metadata.resolveMovie(m) }.getOrNull()
             if (cache != null) {
                 if (resolvedMeta.size > 500) resolvedMeta.clear()
@@ -647,15 +653,23 @@ class MovieViewModel(
     val externalPlayerOn: StateFlow<Boolean> = settings.externalPlayerMovies
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    private val _openFailed = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** A film whose playable link could not be made (a Stalker portal that would not answer). */
+    val openFailed: kotlinx.coroutines.flow.SharedFlow<Unit> = _openFailed
+
     /** Stalker movies resolve to a real URL at play time; anything else returns streamUrl as-is.
-     *  Null = resolve failed (portal/auth error) — the caller should not start playback. */
+     *  Null = resolve failed (portal/auth error), already reported — the caller should not start playback. */
     private suspend fun resolvedUrlOrNull(movie: MovieEntity): String? {
+        if (tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(movie.streamUrl)) return null
         val source = sourceDao.getById(movie.sourceId)
         if (!streamUrlResolver.needsResolve(source)) return movie.streamUrl
         return try {
-            streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true)
+            streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true, movieId = movie.remoteId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "stalker resolve failed movieId=${movie.id}", e)
+            _openFailed.tryEmit(Unit)
             null
         }
     }
@@ -675,7 +689,7 @@ class MovieViewModel(
                 httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
                 startPositionMs = savedPositionMs(movie),
             )
-            if (pid != null) {
+            if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
                 runCatching {
                     historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
                 }.onFailure { t -> Log.w(TAG, "external play history record failed movieId=${movie.id} profile=$pid", t) }
@@ -694,7 +708,8 @@ class MovieViewModel(
             // A protected item cannot go to an external player: no standard intent extra
             // carries a licence URL, so the other app would open it and fail on the first segment.
             // Play it here instead, where the licence request can actually be made.
-            if (settings.externalPlayerMovies.first() && movie.drmConfig == null) {
+            val jellyfin = tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(movie.streamUrl)
+            if (!jellyfin && settings.externalPlayerMovies.first() && movie.drmConfig == null) {
                 Log.d(TAG, "play movieId=${movie.id} -> external player")
                 val url = resolvedUrlOrNull(movie) ?: return@launch
                 val source = sourceDao.getById(movie.sourceId)
@@ -705,7 +720,7 @@ class MovieViewModel(
                     httpHeaders = SourceOverrides.headersWithReferer(movie.httpHeaders, source),
                     startPositionMs = startPositionMs, // the screen's Resume / Start over answer
                 )
-                if (pid != null) {
+                if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
                     runCatching {
                         historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
                     }.onFailure { t -> Log.w(TAG, "external play history record failed movieId=${movie.id} profile=$pid", t) }
@@ -716,16 +731,7 @@ class MovieViewModel(
             val sourceUa = source?.userAgent
             // Stalker: mint the playable URL right before playback (create_link, type=vod). The stored
             // streamUrl stays the cmd — it's the item's identity (engine pins, downloads, history).
-            val playUrl = if (streamUrlResolver.needsResolve(source)) {
-                try {
-                    streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true)
-                } catch (e: Exception) {
-                    Log.w(TAG, "stalker resolve failed movieId=${movie.id}", e)
-                    return@launch
-                }
-            } else {
-                movie.streamUrl
-            }
+            val playUrl = if (jellyfin) movie.streamUrl else resolvedUrlOrNull(movie) ?: return@launch
             Log.d(TAG, "play movieId=${movie.id} profile=$pid startPositionMs=$startPositionMs")
             val pinKey = tv.own.owntv.core.player.enginePinKey(movie.sourceId, "MOVIE", movie.remoteId)
             player.play(
@@ -741,12 +747,13 @@ class MovieViewModel(
                 manifestType = movie.manifestType,
                 // Engine pins key on this, not on playUrl (a Stalker playUrl is minted per play).
                 contentKey = pinKey,
+                jellyfinSourceId = source?.id?.takeIf { jellyfin },
                 // A Stalker create_link URL dies before a long film ends; give the player a way to
                 // mint a fresh one instead of retrying the expired link. Null for M3U/Xtream, which also
                 // clears any provider the previous item left on the player.
                 reconnectProvider = if (streamUrlResolver.needsResolve(source)) {
                     tv.own.owntv.core.stalker.ReconnectUrlProvider {
-                        runCatching { streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true) }
+                        runCatching { streamUrlResolver.resolve(source!!, movie.streamUrl, vod = true, movieId = movie.remoteId) }
                             .onFailure { Log.w(TAG, "stalker VOD reconnect resolve failed movieId=${movie.id}", it) }
                             .getOrNull()
                     }
@@ -761,7 +768,7 @@ class MovieViewModel(
             if (pid != null) {
                 subtitleController.setMovie(pid, movie, details?.tmdbId?.toLong())
             }
-            if (pid != null) {
+            if (pid != null && settings.savesHistory(pid, MediaType.MOVIE)) {
                 runCatching {
                     historyDao.record(WatchHistoryEntity(profileId = pid, mediaType = MediaType.MOVIE, itemId = movie.id))
                 }.onFailure { t ->
@@ -771,9 +778,11 @@ class MovieViewModel(
         }
     }
 
-    suspend fun playByIdAsync(movieId: Long, startPositionMs: Long = 0): Boolean {
+    suspend fun playByIdAsync(movieId: Long, startPositionMs: Long = 0, onInternal: () -> Unit = {}): Boolean {
         val movie = movieDao.getById(movieId) ?: return false
         play(movie, startPositionMs)
+        if (!settings.externalPlayerMovies.first() || movie.drmConfig != null ||
+            tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(movie.streamUrl)) onInternal()
         return true
     }
 
@@ -927,8 +936,8 @@ class MovieViewModel(
         val ref = playingRef ?: return
         val m = ref.movie
         if (player.isLiveContent || !playerIsOn(ref)) return
-        val pos = player.position.value
         val dur = player.duration.value
+        val pos = skip.savedPosition(player.position.value, dur)
         if (pos > 0 && dur > 0) {
             viewModelScope.launch {
                 // The position belongs to the profile that started playback. If the user switched
@@ -1045,14 +1054,14 @@ class MovieViewModel(
             }
         } else when (key) {
             LiveKey.All, LiveKey.Catchup ->
-                if (dateAdded) movieDao.searchAllDateAdded(query, ids)
-                else movieDao.searchAll(query, ids)
-            LiveKey.Favorites -> movieDao.searchFavorites(query, c.profileId, ids)
-            LiveKey.History -> movieDao.searchHistory(query, c.profileId, ids)
-            is LiveKey.Custom -> customCategoryDao.searchMovies(query, c.profileId, key.id, ids)
+                if (dateAdded) movieDao.searchAllDateAdded(nameKeyOf(query), ids)
+                else movieDao.searchAll(nameKeyOf(query), ids)
+            LiveKey.Favorites -> movieDao.searchFavorites(nameKeyOf(query), c.profileId, ids)
+            LiveKey.History -> movieDao.searchHistory(nameKeyOf(query), c.profileId, ids)
+            is LiveKey.Custom -> customCategoryDao.searchMovies(nameKeyOf(query), c.profileId, key.id, ids)
             is LiveKey.Folder ->
-                if (dateAdded) movieDao.searchInCategoryDateAdded(query, key.id)
-                else movieDao.searchInCategory(query, key.id)
+                if (dateAdded) movieDao.searchInCategoryDateAdded(nameKeyOf(query), key.id)
+                else movieDao.searchInCategory(nameKeyOf(query), key.id)
         }
     }
 

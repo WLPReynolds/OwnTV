@@ -2,8 +2,6 @@
 <resources>
     <!-- Launch-window background. Matches DarkBackground (#040E0B) so cold start is seamless. -->
     <color name="owntv_window_bg">#040e0b</color>
-    <!-- Adaptive launcher icon background. -->
-    <color name="owntv_icon_bg">#050914</color>
-    <!-- Slightly Good TV launcher icon background (amber). -->
+    <!-- Slightly Good TV launcher icon background (amber), also the amber toast. -->
     <color name="slightlygood_icon_bg">#F5A524</color>
 </resources>

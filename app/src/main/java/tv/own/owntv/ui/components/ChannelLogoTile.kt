@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.core.graphics.get
 import coil3.BitmapImage
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
@@ -51,7 +53,7 @@ fun ChannelLogoTile(
     // null = still loading, true = loaded, false = failed. Keyed on the URL so a recycled row
     // re-evaluates rather than inheriting the previous channel's outcome.
     var loaded by remember(logoUrl) { mutableStateOf<Boolean?>(null) }
-    var ink by remember(logoUrl) { mutableStateOf(logoUrl?.let(logoInk::get) ?: LOGO_INK_NONE) }
+    var ink by remember(logoUrl) { mutableIntStateOf(logoUrl?.let(logoInk::get) ?: LOGO_INK_NONE) }
     var pending by remember(logoUrl) { mutableStateOf<Bitmap?>(null) }
     val showLogo = !logoUrl.isNullOrBlank() && loaded != false
 
@@ -148,7 +150,7 @@ private fun Bitmap.measureInk(): Int {
     while (y < height) {
         var x = 0
         while (x < width) {
-            val pixel = getPixel(x, y)
+            val pixel = this[x, y]
             val alpha = (pixel ushr 24) and 0xFF
             samples++
             if (alpha > 240) opaque++

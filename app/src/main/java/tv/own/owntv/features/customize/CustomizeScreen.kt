@@ -383,6 +383,9 @@ fun CustomizeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     if (next != null) runCatching { rowFocusers[next.key]?.requestFocus() }
                                 }
                             },
+                            onDelete = if (row.categoryId == null) {
+                                { dialogReturn = rowFocusers[row.key]; deletingCategory = row }
+                            } else null,
                         )
                     }
                     } // else (Categories tab)
@@ -651,6 +654,8 @@ private fun CategoryRow(
     onPickRangeEnd: () -> Unit,
     onOpenItems: () -> Unit,
     onRowLongClick: () -> Unit,
+    /** Set only for a custom category: a provider's own category cannot be deleted. */
+    onDelete: (() -> Unit)?,
 ) {
     val meta = listOfNotNull(
         row.hidden.takeIf { it }?.let { stringResource(R.string.settings_customize_hidden) },
@@ -670,6 +675,8 @@ private fun CategoryRow(
             { if (inRangeMode) onPickRangeEnd() else onToggleHidden() },
             onHideLongPress,
         ),
+    ) + listOfNotNull(
+        onDelete?.let { StageAction(OwnTVIcon.TRASH, stringResource(R.string.common_delete), it, danger = true) },
     )
     StageSettingRow(
         icon = OwnTVIcon.FOLDER,

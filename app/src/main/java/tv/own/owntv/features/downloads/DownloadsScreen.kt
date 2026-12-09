@@ -31,6 +31,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -99,13 +101,13 @@ import kotlin.math.ceil
 
 /** Movies and Series hold downloads; Recordings is live TV saved by the recorder — a file of the user's all the same. */
 private enum class DownloadsTab(val labelRes: Int) {
+    RECORDINGS(R.string.recording_title),
     MOVIES(R.string.common_nav_movies),
     SERIES(R.string.common_nav_series),
-    RECORDINGS(R.string.recording_title),
 }
 
 /**
- * Downloads: title + storage crumb, the Movies · Series · Recordings tabs and the
+ * Downloads: title + storage crumb, the Recordings · Movies · Series tabs and the
  * Download folder tool, the list grouped DOWNLOADING / ON THIS TV, and the Recordings card on the right.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -114,12 +116,12 @@ fun DownloadsScreen(
     onFullscreen: () -> Unit,
     onChildFocused: () -> Unit,
     onOpenGuide: () -> Unit,
+    modifier: Modifier = Modifier,
     restoreFocus: Boolean = false,
     onRestored: () -> Unit = {},
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
     /** The content's left edge: beside the resting capsule (150), or 64 inside a docked rail's reserve. */
     contentStart: Dp = 150.mpx,
-    modifier: Modifier = Modifier,
 ) {
     val vm: DownloadsViewModel = koinViewModel()
     val recVm: RecordingsViewModel = koinViewModel()
@@ -138,7 +140,7 @@ fun DownloadsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var tab by rememberSaveable { mutableStateOf(DownloadsTab.MOVIES) }
+    var tab by rememberSaveable { mutableStateOf(DownloadsTab.RECORDINGS) }
     // Which tab holds which kind is core's rule: an episode download is EPISODE, which files under Series.
     val movies = remember(downloads) { downloads.filter { MediaFolders.folderFor(it.mediaType) == MediaFolders.MOVIES } }
     val series = remember(downloads) { downloads.filter { MediaFolders.folderFor(it.mediaType) == MediaFolders.SERIES } }
@@ -189,7 +191,7 @@ fun DownloadsScreen(
 
     // A deleted row takes its focus with it: move to the row that now sits in its place.
     var actedId by remember { mutableStateOf<Long?>(null) }
-    var actedIndex by remember { mutableStateOf(-1) }
+    var actedIndex by remember { mutableIntStateOf(-1) }
     LaunchedEffect(listIds) {
         val id = actedId ?: return@LaunchedEffect
         if (id in listIds) return@LaunchedEffect
@@ -207,7 +209,7 @@ fun DownloadsScreen(
     // then falls to the tabs. Put it back on that row — only when focus left the list at that very moment.
     var lastFocusedId by remember { mutableStateOf<Long?>(null) }
     var listFocused by remember { mutableStateOf(false) }
-    var listFocusLostAt by remember { mutableStateOf(0L) }
+    var listFocusLostAt by remember { mutableLongStateOf(0L) }
     val focusedGroup = lastFocusedId?.let { id ->
         if (tab == DownloadsTab.RECORDINGS) recordings.firstOrNull { it.id == id }?.status
         else downloads.firstOrNull { it.id == id }?.let { it.status == DownloadStatus.COMPLETED }
@@ -231,6 +233,7 @@ fun DownloadsScreen(
     }
 
     var showFolderPicker by remember { mutableStateOf(false) }
+    val destination = org.koin.compose.koinInject<tv.own.owntv.core.download.DownloadDestination>()
     val watchChoice by vm.downloadWatchChoice.collectAsStateWithLifecycle()
     val missing by vm.missingFiles.collectAsStateWithLifecycle()
 
@@ -279,7 +282,7 @@ fun DownloadsScreen(
             horizontalArrangement = Arrangement.spacedBy(22.mpx),
             verticalAlignment = Alignment.Bottom,
         ) {
-            listOf(DownloadsTab.MOVIES to movies.size, DownloadsTab.SERIES to series.size, DownloadsTab.RECORDINGS to recorded).forEach { (t, n) ->
+            listOf(DownloadsTab.RECORDINGS to recorded, DownloadsTab.MOVIES to movies.size, DownloadsTab.SERIES to series.size).forEach { (t, n) ->
                 StageTab(
                     label = stringResource(t.labelRes), count = n.toString(), selected = t == tab,
                     onClick = { tab = t; scope.launch { runCatching { listState.scrollToItem(0) } } },
@@ -300,6 +303,8 @@ fun DownloadsScreen(
                 onClick = { showFolderPicker = true },
                 modifier = Modifier.padding(bottom = 4.mpx).focusRequester(folderFocus),
             )
+            StageTool(text = stringResource(R.string.download_servers), icon = OwnTVIcon.NETWORK,
+                onClick = destination::manage, modifier = Modifier.padding(bottom = 4.mpx))
         }
 
         // Where this tab's files go: the folder in use plus core's fixed subfolder, right under
@@ -458,7 +463,8 @@ private fun DownloadItem(
     gone: Boolean = false,
 ) {
     val delete = StageAction(stringResource(R.string.common_delete), OwnTVIcon.TRASH) { onDelete(d) }
-    val actions = if (gone && d.status == DownloadStatus.COMPLETED) listOf(delete) else when (d.status) {
+    val server = tv.own.owntv.core.download.isServerDownload(d.filePath)
+    val actions = if ((gone || server) && d.status == DownloadStatus.COMPLETED) listOf(delete) else when (d.status) {
         DownloadStatus.COMPLETED -> listOf(StageAction(stringResource(R.string.content_downloads_external), OwnTVIcon.EXTERNAL) { wentExternal(); vm.playExternal(d) }, delete)
         DownloadStatus.FAILED -> listOf(StageAction(stringResource(R.string.common_retry), OwnTVIcon.REFRESH) { vm.retry(d) }, delete)
         DownloadStatus.PAUSED -> listOf(StageAction(stringResource(R.string.common_resume), OwnTVIcon.PLAY) { vm.resume(d) }, delete)
@@ -472,7 +478,10 @@ private fun DownloadItem(
         focus = focus,
         actions = actions,
         // OK plays a finished download; on any other row it steps to the row's first action.
-        onClick = if (d.status == DownloadStatus.COMPLETED && !gone) ({ vm.play(d); if (!externalPlayerOn) onFullscreen() else wentExternal() }) else null,
+        onClick = if (d.status == DownloadStatus.COMPLETED && !gone && !server) ({
+            vm.play(d)
+            if (!externalPlayerOn || tv.own.owntv.core.jellyfin.isJellyfinCatalogItem(d.streamUrl)) onFullscreen() else wentExternal()
+        }) else null,
         art = {
             if (!info?.artUrl.isNullOrBlank() || !d.posterUrl.isNullOrBlank()) {
                 AsyncImage(model = info?.artUrl ?: d.posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -506,9 +515,11 @@ private fun downloadLine(d: DownloadEntity, info: DownloadDetails?): String = bu
 private fun DownloadStatusText(d: DownloadEntity, live: DownloadActivityTracker.ActiveDownload?, queue: List<DownloadEntity>) {
     val sep = stringResource(R.string.content_epg_bits_separator)
     // Why it failed, waits or was paused: core's wording, the same on the phone.
-    val reason = tv.own.owntv.core.download.DownloadReasons.displayTextOf(d, androidx.compose.ui.platform.LocalContext.current.resources)
+    val reason = tv.own.owntv.core.download.DownloadReasons.displayTextOf(d, androidx.compose.ui.platform.LocalResources.current)
     when (d.status) {
-        DownloadStatus.COMPLETED -> StageReady()
+        DownloadStatus.COMPLETED -> if (tv.own.owntv.core.download.isServerDownload(d.filePath)) {
+            StatusLine(stringResource(R.string.settings_metadata_server_label), StageColors.Text)
+        } else StageReady()
         DownloadStatus.FAILED -> StatusLine(
             listOfNotNull(stringResource(R.string.content_downloads_failed_group), reason).joinToString(sep), FailColor,
         )
