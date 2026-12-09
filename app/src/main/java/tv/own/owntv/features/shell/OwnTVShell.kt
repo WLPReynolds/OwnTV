@@ -1311,15 +1311,6 @@ fun OwnTVShell(
                     // don't mount the fullscreen player over it.
                     if (playerMode != PlayerMode.MINI && !liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
                 }
-                // Favourites: the player's channel list (TV guide button, ◀, CH±) is the favourites, not the
-                // channel's own category.
-                val favouritesPlayChannel: (ChannelEntity, List<ChannelEntity>) -> Unit = { ch, list ->
-                    restoreFocus = false
-                    liveVm.watchFromGuide(ch, list, tv.own.owntv.core.live.LiveKey.Favorites)
-                    zapSource = MainSection.LIVE_TV
-                    homeVm.stopPreview()
-                    if (playerMode != PlayerMode.MINI && !liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
-                }
                 val guidePlayCatchup: (ChannelEntity, tv.own.owntv.core.database.entity.EpgProgrammeEntity) -> Unit = { ch, prog ->
                     restoreFocus = false
                     liveVm.playCatchupProgramme(ch, prog)
@@ -1630,7 +1621,8 @@ fun OwnTVShell(
                             val favourites = selectedSection == MainSection.FAVOURITES
                             EpgScreen(
                                 onFullscreen = { openFullscreen() },
-                                onPlayChannel = if (favourites) favouritesPlayChannel else guidePlayChannel,
+                                // In Favourites the guide passes LiveKey.Favorites, so the player's list is the favourites.
+                                onPlayChannel = guidePlayChannel,
                                 onPlayCatchup = guidePlayCatchup,
                                 previewEnabled = playerMode == PlayerMode.NONE,
                                 favouritesMode = favourites,
