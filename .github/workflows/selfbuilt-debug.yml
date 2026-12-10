@@ -202,11 +202,12 @@ jobs:
       # ---- 5. unit tests, Core's and the app's — after the uploads, so a failing test never withholds
       #         the APKs, but still fails the run. Reports are kept either way. ----
       - name: Core unit tests
+        # Core's gradlew is committed without the execute bit (upstream's file), hence bash.
         id: core_tests
         continue-on-error: true
         working-directory: ./core
         run: >
-          ./gradlew :core:testDebugUnitTest :player-core:testDebugUnitTest --continue
+          bash ./gradlew :core:testDebugUnitTest :player-core:testDebugUnitTest --continue
           -Powntv.libmpvLocalRepo=${{ github.workspace }}/libmpv/build/staging-maven
 
       - name: App unit tests
