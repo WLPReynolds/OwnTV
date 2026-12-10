@@ -155,6 +155,9 @@ class SettingsSearchCoverageTest {
         "settings_sources_test_title", "player_subtitles_sign_in_title", "settings_open_subtitles_setup_title",
         "settings_panel_width_dialog_title", "settings_panel_width_disable_preview_title",
         "settings_record_watching_warning_title",
+        // Slightly Good TV: the titles of a playlist's own popups (Export lists, Import edits,
+        // Download content now) — actions on one playlist, like Re-sync and Test above.
+        "fork_lists_export_title", "fork_lists_import_title", "fork_download_content_title",
     )
 
     @Test
