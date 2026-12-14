@@ -245,6 +245,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
                     AddMode.MANUAL -> AddSourceScreen(
                         offerCategoriesOnly = true,
                         onStartJellyfin = vm::addJellyfin,
+                        onServerSaved = { showAdd = false; addMode = null; vm.stopRemoteListener() },
                         onStartXtream = { n, server, u, p, ua, ref, epg, autoRefresh, live, movies, series, isDefault, preferHls, catchupPreferHls, categoriesOnly ->
                             vm.addXtream(n.ifBlank { defaultIptvName }, server, u, p, ua, epg, autoRefresh, live, movies, series, isDefault, preferHls, catchupPreferHls, httpReferer = ref, categoriesOnly = categoriesOnly)
                         },
@@ -332,10 +333,6 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
                         icon = tv.own.owntv.ui.components.OwnTVIcon.ADD, boxed = true,
                         modifier = Modifier.focusRequester(addFocus),
                     )
-                    tv.own.owntv.ui.stage.StageTool(
-                        stringResource(R.string.settings_sources_add_webdav), onClick = { destination.addServer() },
-                        icon = tv.own.owntv.ui.components.OwnTVIcon.NETWORK, boxed = true,
-                    )
                 },
             ) {
                 if (sources.isEmpty() && webdav.isEmpty()) StageSettingsNote(stringResource(R.string.settings_sources_empty), null)
@@ -385,8 +382,10 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
                     StageSettingRow(
                         icon = OwnTVIcon.NETWORK,
                         title = server.title,
-                        desc = listOfNotNull(stringResource(R.string.setup_webdav), server.root.substringAfter("://").takeIf { it != server.title },
-                            stringResource(R.string.settings_sources_webdav_use)).joinToString(stringResource(R.string.settings_sources_details_separator)),
+                        desc = listOfNotNull(stringResource(if (server.smb) R.string.setup_smb else R.string.setup_webdav),
+                            server.root.substringAfter("://").takeIf { it != server.title },
+                            stringResource(if (server.readOnly) R.string.server_read_only else R.string.settings_sources_webdav_use))
+                            .joinToString(stringResource(R.string.settings_sources_details_separator)),
                         value = SettingValue.Action(stringResource(R.string.common_edit)),
                         onClick = { destination.edit(server) },
                     )
