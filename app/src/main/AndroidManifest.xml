@@ -12,6 +12,11 @@
     <!-- Android TV provider writes for Watch Next cards. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
+    <!-- The TV's own satellite tuner: reading its channel list (content://android.media.tv/channel).
+         A runtime permission, asked for when the satellite playlist is added. READ_EPG_DATA is not
+         declared: Android grants it to system apps only. -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
+
     <!-- Downloads & backup to user-chosen folders (SAF's document picker is absent on most TVs).
          READ stays declared through API 32: dropping it left some OEM builds (TCL Android 12,
          "Permission Shield") with NO grantable storage entry at all — MANAGE_EXTERNAL_STORAGE alone
@@ -45,6 +50,11 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- The TV's tuner inputs and their channel table, for the satellite playlist. -->
+        <intent>
+            <action android:name="android.media.tv.TvInputService" />
+        </intent>
+        <provider android:authorities="android.media.tv" />
     </queries>
 
     <application

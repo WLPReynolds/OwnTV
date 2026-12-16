@@ -110,6 +110,23 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
     val addFocus = remember { FocusRequester() }
     val errorFocus = remember { FocusRequester() }
 
+    // The TV's own satellite tuner. Offered only on a device with a tuner input; reading its channel
+    // list needs the runtime permission READ_TV_LISTINGS, asked for here, the first time. Whatever the
+    // answer, the add goes ahead: refused, it fails with a sentence saying why.
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val hasTuner = remember { tv.own.owntv.core.tuner.TvTuner.hasTuner(appContext) }
+    val satelliteName = stringResource(R.string.fork_satellite_name)
+    val tvListingsPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { _ -> vm.addSatellite(satelliteName) }
+    val addSatellite: () -> Unit = {
+        if (tv.own.owntv.core.tuner.TvTuner.hasPermission(appContext)) {
+            vm.addSatellite(satelliteName)
+        } else {
+            tvListingsPermission.launch(tv.own.owntv.core.tuner.TvTuner.READ_TV_LISTINGS)
+        }
+    }
+
     // Per-row focus restore (mirrors MoviesScreen): track the row the user is acting on so, when
     // edit/re-sync/delete closes, focus lands back inside the list — on the same row if it survived,
     // else the nearest neighbour that slid into its slot, else the first row, else "Add Source".
@@ -230,6 +247,7 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
                         onRemote = { addMode = AddMode.REMOTE },
                         onManual = { addMode = AddMode.MANUAL },
                         onBack = { showAdd = false },
+                        onSatellite = if (hasTuner) addSatellite else null,
                         modifier = Modifier,
                     )
                     AddMode.REMOTE -> RemoteSetupScreen(
@@ -533,16 +551,20 @@ private fun SourceRow(
 ) {
     val activeSync = syncState as? CatalogSyncState.Syncing
     val activeCounts = activeSync?.countsLabel(source.type, counts)
-    val typeName = stringResource(
-        when (source.type) {
-            SourceType.XTREAM -> R.string.settings_sources_type_xtream
-            SourceType.M3U -> R.string.settings_sources_type_m3u
-            SourceType.STALKER -> R.string.settings_sources_type_stalker
-            SourceType.JELLYFIN -> R.string.setup_jellyfin
-            SourceType.LOCAL_BACKUP -> R.string.settings_sources_backup
-        },
-        source.url,
-    )
+    val typeName = when (source.type) {
+        // The TV's own tuner: its "address" is a TV input id, which means nothing to read.
+        SourceType.TUNER -> stringResource(R.string.fork_satellite_type)
+        else -> stringResource(
+            when (source.type) {
+                SourceType.XTREAM -> R.string.settings_sources_type_xtream
+                SourceType.M3U -> R.string.settings_sources_type_m3u
+                SourceType.STALKER -> R.string.settings_sources_type_stalker
+                SourceType.JELLYFIN -> R.string.setup_jellyfin
+                else -> R.string.settings_sources_backup
+            },
+            source.url,
+        )
+    }
     val visibleCounts = if (activeSync == null) counts?.breakdownText() else activeCounts?.displayText()
     val sep = stringResource(R.string.settings_sources_details_separator)
     // The row's line: counts, refresh and expiry; the URL itself goes to the panel.
@@ -567,7 +589,8 @@ private fun SourceRow(
             stringResource(if (syncState.isActive) R.string.settings_sources_cancel else R.string.settings_sources_resync),
             if (syncState.isActive) onCancelSync else onResync,
         ),
-        StageAction(OwnTVIcon.PENCIL, stringResource(if (source.type == SourceType.JELLYFIN && source.password == null) R.string.jellyfin_sign_in else R.string.settings_sources_edit), onEdit),
+        // The satellite playlist has nothing to edit (no address, no login): no Edit.
+        if (source.type == SourceType.TUNER) null else StageAction(OwnTVIcon.PENCIL, stringResource(if (source.type == SourceType.JELLYFIN && source.password == null) R.string.jellyfin_sign_in else R.string.settings_sources_edit), onEdit),
         // "Info", not "Test": the expensive measurement lives behind Re-test inside the popup.
         StageAction(OwnTVIcon.INFO, stringResource(R.string.settings_sources_info), onTest),
         if (source.type != SourceType.JELLYFIN) StageAction(OwnTVIcon.SPARKLE, stringResource(R.string.settings_sources_clean_names), onCleanNames) else null,
@@ -628,7 +651,7 @@ private fun CatalogSyncState.Syncing.countsLabel(sourceType: SourceType, stored:
     val movies = visibleCount(moviesActive, moviesProcessed, stored?.movies ?: 0)
     val series = visibleCount(seriesActive, seriesProcessed, stored?.series ?: 0)
     val counts = when (sourceType) {
-        SourceType.M3U -> SyncProgressCounts(
+        SourceType.M3U, SourceType.TUNER -> SyncProgressCounts(
             live = live,
             movies = 0,
             series = 0,

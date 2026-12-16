@@ -1249,6 +1249,9 @@ class SettingsViewModel(
     fun addJellyfin(name: String, connection: tv.own.owntv.core.jellyfin.JellyfinClient.Connection) =
         runImport { importer.jellyfin(connection, name) }
 
+    /** The TV's built-in satellite tuner as a playlist (see [SourceImporter.tuner]). */
+    fun addSatellite(name: String) = runImport { importer.tuner(name) }
+
     fun editJellyfin(id: Long, name: String, connection: tv.own.owntv.core.jellyfin.JellyfinClient.Connection? = null) {
         viewModelScope.launch { sourceEditor.editJellyfin(id, name, connection) }
     }

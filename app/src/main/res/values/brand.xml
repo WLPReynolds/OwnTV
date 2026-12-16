@@ -73,4 +73,10 @@ The playlist refreshes now.</string>
     <!-- Moved from values/strings.xml, which upstream removed on 2026-12 (its search strings were unused). -->
     <string name="content_key_categories" translatable="false">Categories</string>
     <string name="content_epg_matching_progress" translatable="false">Matching… %1$s / %2$s</string>
+    <!-- The TV's built-in satellite tuner as a playlist (feature/satellite-tuner). -->
+    <string name="fork_satellite_name" translatable="false">Satellite</string>
+    <string name="fork_satellite_type" translatable="false">Satellite (built-in tuner)</string>
+    <string name="fork_satellite_add" translatable="false">Satellite (built-in tuner)</string>
+    <string name="fork_satellite_add_desc" translatable="false">The channels from this TV\'s own satellite tuner</string>
+    <string name="fork_satellite_add_help" translatable="false">Adds the channels the TV has already scanned from its satellite tuner as a playlist. The TV asks once whether Slightly Good TV may read its channel list: choose Allow. Encrypted channels and those hidden in the TV\'s own channel list are left out. After a rescan in the Philips TV menu, the list updates the next time the app starts.</string>
 </resources>

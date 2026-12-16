@@ -16,12 +16,14 @@ import tv.own.owntv.ui.components.OwnTVIcon
 /**
  * Playlists › Add a source: **From your phone** (fill the form on another device over the LAN)
  * or **Type it here** (Xtream / M3U / Stalker with the remote), each explained in the panel.
+ * On a TV with a built-in tuner, also **Satellite (built-in tuner)** ([onSatellite] non-null).
  */
 @Composable
 fun AddSourceChooserScreen(
     onRemote: () -> Unit,
     onManual: () -> Unit,
     onBack: () -> Unit,
+    onSatellite: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val rowsFocus = remember { FocusRequester() }
@@ -58,5 +60,16 @@ fun AddSourceChooserScreen(
             onClick = onManual,
             help = SettingHelp(here, stringResource(R.string.setup_add_playlist_description), hints = hints),
         )
+        if (onSatellite != null) {
+            val satellite = stringResource(R.string.fork_satellite_add)
+            StageSettingRow(
+                icon = OwnTVIcon.LIVE_TV,
+                title = satellite,
+                desc = stringResource(R.string.fork_satellite_add_desc),
+                value = SettingValue.Opens(null),
+                onClick = onSatellite,
+                help = SettingHelp(satellite, stringResource(R.string.fork_satellite_add_help), hints = hints),
+            )
+        }
     }
 }
