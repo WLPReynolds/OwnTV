@@ -2291,6 +2291,8 @@ fun OwnTVShell(
             }
         }
       }
+      // Temporary: satellite diagnostics, over everything for five minutes after a satellite tune.
+      tunerEngine?.let { tv.own.owntv.player.TunerDiagnosticsPanel(it, Modifier.align(Alignment.TopStart)) }
 
     // The Settings PIN before a long-press change, when the Settings lock asks for it.
     tv.own.owntv.features.settings.lock.MenuChangeGateHost()

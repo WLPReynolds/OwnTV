@@ -12,6 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * The TV's own tuner on screen: a [TvView] handed to [engine], which tunes it. The TV input draws the
@@ -43,4 +49,25 @@ private class AppKeysTvView(context: Context) : TvView(context) {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = false
+}
+
+/**
+ * Temporary: the satellite diagnostics lines, newest first, in a small panel over everything for five
+ * minutes after a satellite tune, so one photo shows what the TV input and the app did.
+ */
+@Composable
+fun TunerDiagnosticsPanel(engine: TunerEngine, modifier: Modifier = Modifier) {
+    val lines by engine.diagLines.collectAsStateWithLifecycle()
+    if (lines.isEmpty()) return
+    androidx.compose.foundation.layout.Column(
+        modifier
+            .padding(16.dp)
+            .widthIn(max = 560.dp)
+            .background(Color.Black.copy(alpha = 0.72f))
+            .padding(10.dp),
+    ) {
+        lines.forEach { line ->
+            androidx.tv.material3.Text(line, color = Color.White, fontSize = 12.sp, maxLines = 1)
+        }
+    }
 }
