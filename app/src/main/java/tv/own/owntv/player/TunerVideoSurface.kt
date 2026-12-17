@@ -1,6 +1,9 @@
 package tv.own.owntv.player
 
+import android.content.Context
 import android.media.tv.TvView
+import android.view.KeyEvent
+import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -18,10 +21,26 @@ import androidx.compose.ui.viewinterop.AndroidView
 @Composable
 fun TunerVideoSurface(engine: TunerEngine, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val tvView = remember(context) { TvView(context).apply { keepScreenOn = true } }
+    val tvView = remember(context) { AppKeysTvView(context) }
     DisposableEffect(engine, tvView) {
         engine.attach(tvView)
         onDispose { engine.detach(tvView) }
     }
     AndroidView(factory = { tvView }, modifier = modifier.background(Color.Black))
+}
+
+/**
+ * A [TvView] that leaves the remote to the app. A plain one passes every key it sees to the TV input,
+ * which takes them (the number keys tuned the Philips' own channel list instead of the app's), so this
+ * one never takes focus and never forwards a key.
+ */
+private class AppKeysTvView(context: Context) : TvView(context) {
+    init {
+        keepScreenOn = true
+        isFocusable = false
+        isFocusableInTouchMode = false
+        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = false
 }
