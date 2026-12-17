@@ -1244,7 +1244,14 @@ class EpgViewModel(
             isKidsProfile,
         )
     }
-        val filter = _categoryFilter.value
+        // A provider folder of a playlist the guide no longer shows (the playlist picker moved to
+        // another one, e.g. from IPTV to Satellite) would leave an empty grid under an "All channels"
+        // label: show All instead, and put All on the button.
+        val asked = _categoryFilter.value
+        val staleFolder = (asked as? tv.own.owntv.core.live.LiveKey.Folder)
+            ?.let { f -> categoryDao.getById(f.id)?.sourceId?.let { it !in playlistIds } ?: true } == true
+        if (staleFolder) placeCategoryFilter(null)
+        val filter = if (staleFolder) null else asked
         // A provider folder keeps out the channels the user moved from it into a custom category.
         val folderKey = (filter as? tv.own.owntv.core.live.LiveKey.Folder)
             ?.let { categoryDao.getById(it.id) }?.let(CustomizeKeys::category)

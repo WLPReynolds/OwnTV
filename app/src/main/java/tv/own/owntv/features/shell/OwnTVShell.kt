@@ -299,6 +299,10 @@ fun OwnTVShell(
     val liveCanZap by liveVm.canZap.collectAsStateWithLifecycle()
     // Full-screen is running on the ExoPlayer engine (a promoted Live preview) rather than mpv.
     val liveOnExo by liveVm.liveOnExo.collectAsStateWithLifecycle()
+    // ...or on the TV's own tuner (a satellite channel), which draws through a TvView.
+    val liveOnTuner by liveVm.liveOnTuner.collectAsStateWithLifecycle()
+    val tunerEngine = liveVm.tunerEngine
+    val tunerLive = liveOnTuner && tunerEngine != null
     val previousLiveChannel by liveVm.previousChannelTarget.collectAsStateWithLifecycle()
     // A catch-up archive programme is playing (Guide "Watch from start" or the Live TV catch-up picker)
     // rather than the live stream — the HUD swaps live-only controls for the VOD ones.
@@ -363,11 +367,12 @@ fun OwnTVShell(
     // is closed — an inactive session must not keep answering the TV's transport keys or the Assistant.
     // During Multiview that is the tile with the sound; the preview engine it used to stay on is stopped.
     val multiviewAudibleEngine = multiview?.let { it.pool.peek(it.audible) }
-    LaunchedEffect(liveOnExo, playerMode, multiviewAudibleEngine) {
+    LaunchedEffect(liveOnExo, tunerLive, playerMode, multiviewAudibleEngine) {
         playbackSession.attach(
             when {
                 multiview != null -> multiviewAudibleEngine
                 playerMode == PlayerMode.NONE -> null
+                tunerLive -> tunerEngine
                 liveOnExo -> liveVm.previewEngine
                 else -> mpvEngine
             },
@@ -739,7 +744,7 @@ fun OwnTVShell(
     // video decoder FIRST, then drop the video surface by leaving FULLSCREEN/MINI.
     val toAudioMode = {
         val fromLocalAudio = playerMode == PlayerMode.AUDIO_HUD && selectedSection == MainSection.FILES
-        (if (liveOnExo) liveVm.previewEngine else mpvEngine).enterAudioOnly()
+        (if (tunerLive) tunerEngine!! else if (liveOnExo) liveVm.previewEngine else mpvEngine).enterAudioOnly()
         playerMode = PlayerMode.AUDIO
         restoreFocus = true
         if (!fromLocalAudio) focusRail()
@@ -759,7 +764,8 @@ fun OwnTVShell(
 
     // Whichever engine is on the speaker right now — what the rail item pictures and what the media
     // keys act on while the window is docked.
-    val dockedEngine = if (liveOnExo) liveVm.previewEngine else mpvEngine
+    val dockedEngine: tv.own.owntv.player.PlaybackEngine =
+        if (tunerLive) tunerEngine!! else if (liveOnExo) liveVm.previewEngine else mpvEngine
     val dockedPlaying by dockedEngine.isPlaying.collectAsStateWithLifecycle()
     // Leaving the app while video plays can keep it going in a picture-in-picture window, which shows
     // the video alone. Coming back from the window always lands on full screen.
@@ -767,7 +773,7 @@ fun OwnTVShell(
         playerShown = playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.MINI,
         multiview = multiview != null,
         engine = dockedEngine,
-        videoAspect = if (liveOnExo) liveVm.previewEngine.videoAspect else player.videoAspect,
+        videoAspect = if (tunerLive) tunerEngine!!.videoAspect else if (liveOnExo) liveVm.previewEngine.videoAspect else player.videoAspect,
         onReturnToApp = { if (playerMode == PlayerMode.MINI) expandPlayer() },
     )
     val nowPlayingRail = when (playerMode) {
@@ -1113,7 +1119,7 @@ fun OwnTVShell(
     // CH+/CH− paging, and the full-screen HUD still owns zapping.
     val dockedZap: ((Int) -> Unit)? = when {
         playerMode != PlayerMode.MINI -> null
-        zapSource == MainSection.LIVE_TV && liveCanZap && (liveOnExo || player.isLiveContent) -> liveVm::zap
+        zapSource == MainSection.LIVE_TV && liveCanZap && (liveOnExo || tunerLive || player.isLiveContent) -> liveVm::zap
         else -> null
     }
 
@@ -1258,13 +1264,14 @@ fun OwnTVShell(
           // cluster in the Continue pill's place. Present only while PlayerMode.AUDIO.
           val audioBarContent: (@Composable () -> Unit)? = if (playerMode == PlayerMode.AUDIO) {
               {
-                  val isLiveStream = liveOnExo || player.isLiveContent
+                  val isLiveStream = liveOnExo || tunerLive || player.isLiveContent
                   val zapFn: ((Int) -> Unit)? = when {
                       !isLiveStream -> null
                       zapSource == MainSection.LIVE_TV && liveCanZap -> liveVm::zap
                       else -> null
                   }
-                  val audioEngine = if (liveOnExo) liveVm.previewEngine else mpvEngine
+                  val audioEngine: tv.own.owntv.player.PlaybackEngine =
+                      if (tunerLive) tunerEngine!! else if (liveOnExo) liveVm.previewEngine else mpvEngine
                   val vodNav by audioEngine.nav.collectAsStateWithLifecycle()
                   tv.own.owntv.player.AudioNowPlayingBar(
                       player = audioEngine,
@@ -1831,7 +1838,10 @@ fun OwnTVShell(
             // "Promote Preview": a Live channel playing on ExoPlayer renders the ExoPlayer surface — in BOTH
             // full-screen AND the docked mini-player (same call site = the surface persists across dock/
             // expand, so playback never blips). Everything else (mpv) renders mpv's surface.
-            if (liveOnExo) {
+            if (tunerLive) {
+                // The TV's own tuner: the TV input draws the picture; the HUD sits over it.
+                tv.own.owntv.player.TunerVideoSurface(engine = tunerEngine!!, modifier = Modifier.fillMaxSize())
+            } else if (liveOnExo) {
                 tv.own.owntv.player.ExoPreviewSurface(
                     engine = liveVm.previewEngine, modifier = Modifier.fillMaxSize(),
                     keepAwake = true, autoFrameRate = isFull && !inPip && autoFrameRateLive,
@@ -1847,7 +1857,9 @@ fun OwnTVShell(
             // The item has no video track of its own (a radio channel, a music-only "movie"). Playing it is
             // correct — but a black screen with sound reads as a broken player, so name what is happening.
             // Read from whichever engine is on screen; only ever composed when there is no video to lose.
-            val audioOnlyMedia by if (liveOnExo) {
+            val audioOnlyMedia by if (tunerLive) {
+                tunerEngine!!.audioOnlyMedia.collectAsStateWithLifecycle()
+            } else if (liveOnExo) {
                 liveVm.previewEngine.audioOnlyMedia.collectAsStateWithLifecycle()
             } else {
                 player.audioOnlyMedia.collectAsStateWithLifecycle()
@@ -1858,7 +1870,7 @@ fun OwnTVShell(
             // Direct render mode: mpv can't draw subtitles on the decoder-owned surface — the app does.
             // Also drawn docked: the mini-player is a real watching mode for a subtitled film, and
             // dropping the only line of dialogue there made subtitles look broken. Scaled to the box.
-            if (!liveOnExo && !inPip) {
+            if (!liveOnExo && !tunerLive && !inPip) {
                 tv.own.owntv.player.SubtitleOverlay(
                     player = player, modifier = Modifier.fillMaxSize(),
                     // Tied to the chosen mini size, but nudged up and floored: a strictly proportional
@@ -1871,7 +1883,7 @@ fun OwnTVShell(
             // The switch for what is on screen: Live TV's for a channel, films and series' otherwise.
             val afrLive = liveOnExo || player.isLiveContent
             val autoFrameRate = if (afrLive) autoFrameRateLive else autoFrameRateFilms
-            if (isFull && !inPip && !autoFrameRate && !afrPrompted) {
+            if (isFull && !inPip && !autoFrameRate && !afrPrompted && !tunerLive) {
                 // Frame rate of whichever engine is on screen. On the mpv side this is what the direct
                 // path judders on; on Exo it now survives "Measured stream stats" being off.
                 val activeFps by if (liveOnExo) {
@@ -1897,7 +1909,7 @@ fun OwnTVShell(
             if (isFull && !inPip) {
                 // Engine state still distinguishes the live edge from catch-up/archive playback for
                 // controls such as direct number tuning. It must not gate the physical CH keys below.
-                val isLiveStream = liveOnExo || player.isLiveContent
+                val isLiveStream = liveOnExo || tunerLive || player.isLiveContent
                 // Dedicated CH+/CH- belong to a Live TV/catch-up player for its whole lifetime. Do not
                 // derive this callback from the active engine or current list readiness: both legitimately
                 // go through short false/empty windows during startup and ExoPlayer/mpv handoffs. Browse
@@ -1911,6 +1923,9 @@ fun OwnTVShell(
                 // position on the other engine) rather than Live TV's compatibility toggle, which would
                 // re-tune the live stream and jump the user to the current programme.
                 val isTunedLive = isLiveChannel && !catchupActive
+                // A satellite channel on the TV's tuner: no stream URL, so no engine toggle, Multiview,
+                // recording, rewind or catch-up — the TV input plays it and nothing else can.
+                val onTuner = isTunedLive && tunerLive
                 // Sports Hub: the extras exist only while the playing channel is one of the match's.
                 val sportsPlayback = koinInject<tv.own.owntv.features.sports.SportsPlayback>()
                 val sportsSession by sportsPlayback.session.collectAsStateWithLifecycle()
@@ -1944,7 +1959,7 @@ fun OwnTVShell(
                     }
                 }
                 PlayerHud(
-                    player = if (liveOnExo) liveVm.previewEngine else mpvEngine, // HUD drives the active engine
+                    player = dockedEngine, // HUD drives the active engine (the TV's tuner, ExoPlayer or mpv)
                     onBack = exitPlayer,
                     onPip = dockPlayer, // PiP/dock works for live on either engine now
                     onAudioMode = toAudioMode,
@@ -1956,7 +1971,7 @@ fun OwnTVShell(
                     onOpenChannelList = if (isTunedLive && liveCanZap) { { showChannelList = true } } else null,
                     // Live channels only, and only once Multiview is switched on: the channel on screen
                     // becomes tile 1 and the grid takes over. Everything it needs is already tuned.
-                    onMultiview = if (multiviewEnabled && isTunedLive && previewChannel != null) {
+                    onMultiview = if (multiviewEnabled && isTunedLive && !onTuner && previewChannel != null) {
                         { multiview = openMultiview(previewChannel, emptyList()) }
                     } else {
                         null
@@ -1966,16 +1981,16 @@ fun OwnTVShell(
                     // The engine does not come into it. Recording fetches the channel itself rather
                     // than copying the open stream, so it works the same whichever engine is playing.
                     onRecordThis = previewChannel
-                        ?.takeIf { recordWatchingEnabled && isTunedLive }
+                        ?.takeIf { recordWatchingEnabled && isTunedLive && !onTuner }
                         ?.let { channel -> { liveVm.togglePlayerRecording(channel) } },
                     recordingThis = playerRecording != null,
                     onOpenHistoryList = if (isTunedLive) { { showHistoryList = true } } else null,
-                    onRewindLive = if (isTunedLive && canRewindLive) liveVm::rewindLive else null,
-                    onForwardLive = if (isTunedLive) liveVm::forwardLive else null,
-                    onGoToLive = if (isTunedLive) liveVm::goToLive else null,
-                    onScrubLive = if (isTunedLive && canRewindLive) liveVm::scrubLive else null,
+                    onRewindLive = if (isTunedLive && !onTuner && canRewindLive) liveVm::rewindLive else null,
+                    onForwardLive = if (isTunedLive && !onTuner) liveVm::forwardLive else null,
+                    onGoToLive = if (isTunedLive && !onTuner) liveVm::goToLive else null,
+                    onScrubLive = if (isTunedLive && !onTuner && canRewindLive) liveVm::scrubLive else null,
                     // Only collected where there is a timeline to draw them on.
-                    liveProgrammes = if (isTunedLive && canRewindLive) timelineProgrammes else emptyList(),
+                    liveProgrammes = if (isTunedLive && !onTuner && canRewindLive) timelineProgrammes else emptyList(),
                     liveGaps = liveVm::timeshiftGaps,
                     // "Go back to…" is the provider archive's: a copy saved on this device rewinds with the
                     // bar and the buttons, and must not show a catch-up control on a channel without catch-up.
@@ -2006,7 +2021,7 @@ fun OwnTVShell(
                     remoteOptions = playerRemoteOptions,
                     // Show the ACTUAL running engine (mpv when pinned OR auto-fallen-back), not just the pin —
                     // otherwise an auto-fallback to mpv still read "EXO". true = on mpv (pill shows MPV, teal).
-                    compatMode = if (isTunedLive) !liveOnExo else null,
+                    compatMode = if (isTunedLive && !onTuner) !liveOnExo else null,
                     // Hidden while rewound into the archive (same `!timeshifted` rule direct
                     // tune follows above): switching engine restarts the channel at the live edge, which
                     // threw the user out of the rewind with the HUD still counting "behind live".
@@ -2014,7 +2029,7 @@ fun OwnTVShell(
                     // toggle's other position is not a compatibility choice but a guaranteed failure.
                     // A copy saved on this device is the exception: the other engine re-opens the same copy
                     // at the same moment, so the rewind survives the switch.
-                    onToggleCompatMode = if (isTunedLive && (!timeshifted || onLocalCopy) && previewChannel?.drmConfig == null) liveVm::toggleForceMpv else null,
+                    onToggleCompatMode = if (isTunedLive && !onTuner && (!timeshifted || onLocalCopy) && previewChannel?.drmConfig == null) liveVm::toggleForceMpv else null,
                     // VOD engine toggle (movies/series only — live and catch-up channels keep their own
                     // engine handling above): flip the current item between mpv and ExoPlayer.
                     vodOnExo = if (!isLiveStream && !isTunedLive) vodExoActive else null,
@@ -2263,7 +2278,7 @@ fun OwnTVShell(
                 }
             } else if (!inPip) {
                 MiniPlayer(
-                    player = if (liveOnExo) liveVm.previewEngine else mpvEngine,
+                    player = dockedEngine,
                     onExpand = expandPlayer,
                     onClose = exitPlayer,
                     onCycleSize = { scope.launch { settingsRepo.setMiniPlayerSizePct(tv.own.owntv.core.player.MiniPlayerSize.next(miniSizePct)) } },

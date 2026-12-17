@@ -25,12 +25,15 @@ val playerModule = module {
     single { HeroPreviewEngine(androidContext(), get(), get(), streamInUse = { get<OwnTVPlayer>().hasActiveStream }) }
     // Every engine above, so Home / the screensaver / memory pressure reach all of them in one call —
     // the Multiview pool included, which the hand-kept list in MainActivity used to miss.
+    // The TV's built-in tuner (a satellite playlist), over TvView. Idle until a satellite channel tunes.
+    single { tv.own.owntv.player.TunerEngine(androidContext()) }
     single {
         tv.own.owntv.player.PlaybackEngines(
             player = get(),
             livePreview = get(),
             pool = get(),
             heroPreview = get(),
+            tuner = get(),
         )
     }
     // Whether the app can be seen and heard: the activity started and the television still connected.

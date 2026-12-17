@@ -1212,10 +1212,31 @@ class LiveViewModel(
             backToLiveEdge = { clearTimeshift() },
             downloadHolds = downloadWatchGuard::holdsOnlyStream,
         ),
+        tuner = engines.tuner,
     )
+
+    /** The TV's built-in tuner, for the player box and the HUD; null where the app has none. */
+    val tunerEngine: tv.own.owntv.player.TunerEngine? = engines.tuner
+
+    /** Full screen is on the TV's own tuner (a satellite channel) rather than mpv or ExoPlayer. */
+    val liveOnTuner: StateFlow<Boolean> = live.liveOnTuner
+
+    /** The satellite channel last tuned, for hiding it when the TV says it is encrypted. */
+    private var lastTunerChannel: ChannelEntity? = null
 
     init {
         engines.liveTuner = live
+        // An encrypted satellite channel (no viewing card) is hidden from every list the first time it
+        // is tuned; Settings › Customize brings it back. The TV does not mark them in its channel list.
+        engines.tuner?.let { tuner ->
+            viewModelScope.launch {
+                tuner.encrypted.collect { uri ->
+                    val channel = lastTunerChannel?.takeIf { uri != null && it.streamUrl == uri } ?: return@collect
+                    val pid = currentProfileId() ?: return@collect
+                    customize.setItemHidden(pid, MediaType.LIVE, CustomizeKeys.channel(channel), channel.name, true)
+                }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -1862,13 +1883,17 @@ class LiveViewModel(
         // History is still recorded, so the channel shows up in History/Recently watched either way.
         // A protected channel stays in-app whatever this setting says: no standard intent extra
         // carries a licence URL, so the external player would open it and fail immediately.
-        if (externalPlayerOn.value && channel.drmConfig == null) { playExternal(channel); return }
+        val source = getSource(channel.sourceId)
+        val onTuner = source?.type == tv.own.owntv.core.model.SourceType.TUNER
+        // The TV's own tuner has no stream another app could open: it always plays here.
+        if (externalPlayerOn.value && channel.drmConfig == null && !onTuner) { playExternal(channel); return }
+        if (onTuner) lastTunerChannel = channel
         tuned(channel)
         clearTimeshift() // normal live = not timeshifted
         _catchupActive.value = false // tuning live ends any archive playback the HUD was showing
         // Core routes it (DRM, the pin, a learned panel refusal, the playlist, the setting), arms the
         // ladder and starts the engine — the same code the phone runs.
-        live.start(channel, getSource(channel.sourceId))
+        live.start(channel, source)
         recordLiveHistory(channel)
     }
 
