@@ -27,6 +27,12 @@
 1	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	DEPRECATION
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	OwnTVHome
 1	compiler	app/src/main/java/tv/own/owntv/MainActivity.kt	RememberReturnType
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: leave hint (Home)
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: new intent ${intent.action} ${intent.data}
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: pause (finishing=$isFinishing)
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: resume
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: start
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: stop
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	after collection
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	before collection
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	database probe failed: $error
@@ -36,6 +42,7 @@
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	exit: ending the process
 1	performance	app/src/main/java/tv/own/owntv/MainActivity.kt	first-composition
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	hidden, before freeing players
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	key ${android.view.KeyEvent.keyCodeToString(event.keyCode)}
 2	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	none
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onCreate deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	onNewIntent deepLinkHost=${intent.data?.host} deepLinkType=${pendingDeepLink?.javaClass?.simpleName ?: "none"}
@@ -153,21 +160,21 @@
 1	url	app/src/main/java/tv/own/owntv/features/files/FilePlacesPanel.kt	://
 1	compiler	app/src/main/java/tv/own/owntv/features/files/FilesMediaPreview.kt	DEPRECATION
 2	empty	app/src/main/java/tv/own/owntv/features/files/FilesScreen.kt	\0
+1	technical	app/src/main/java/tv/own/owntv/features/files/FilesScreen.kt	device:${shown?.path}
 4	empty	app/src/main/java/tv/own/owntv/features/files/JellyfinMusicScreen.kt	\0
 1	protocol	app/src/main/java/tv/own/owntv/features/files/JellyfinMusicScreen.kt	MusicAlbum
 1	protocol	app/src/main/java/tv/own/owntv/features/files/JellyfinMusicScreen.kt	MusicArtist
 1	technical	app/src/main/java/tv/own/owntv/features/files/JellyfinMusicScreen.kt	heading-$heading
 4	empty	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	\0
-1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	No server
-1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:
-1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:$index
-1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:$rootIndex
-1	technical	app/src/main/java/tv/own/owntv/features/files/FilesScreen.kt	device:${shown?.path}
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	$UP${RemoteFiles.jellyfinId(it) ?: it.name}
 2	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	$key|grid
 2	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	$key|list
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	${kind.name}:$shownIndex:${shownTrail.joinToString("/") { it.first }}
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	/
+1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	No server
+1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:
+1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:$index
+1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	root:$rootIndex
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	up:
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	‹
 1	technical	app/src/main/java/tv/own/owntv/features/files/RemoteFilesPane.kt	›

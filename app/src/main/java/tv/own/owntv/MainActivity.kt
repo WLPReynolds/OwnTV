@@ -161,6 +161,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        tunerNote("activity: new intent ${intent.action} ${intent.data}")
         super.onNewIntent(intent)
         setIntent(intent)
         pendingDeepLink = LauncherDeepLink.parse(intent.data)
@@ -221,17 +222,33 @@ open class MainActivity : ComponentActivity() {
         visibility.activityStopped()
     }
 
+    /** A line in the satellite diagnostics (only shortly after a satellite tune; see TunerEngine.note). */
+    private fun tunerNote(line: String) = engines.tuner?.note(line)
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        val worthNoting = code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_HOME ||
+            code in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9
+        if (worthNoting && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            tunerNote("key ${android.view.KeyEvent.keyCodeToString(event.keyCode)}")
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onUserLeaveHint() {
+        tunerNote("activity: leave hint (Home)")
         super.onUserLeaveHint()
         leaveNow()
     }
 
     override fun onPause() {
+        tunerNote("activity: pause (finishing=$isFinishing)")
         super.onPause()
         if (isFinishing) leaveNow()
     }
 
     override fun onStop() {
+        tunerNote("activity: stop")
         super.onStop()
         MemTrimLog.log("onStop")
         // A picture-in-picture window only pauses the activity, so playback there never reaches this.
@@ -256,6 +273,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onResume() {
+        tunerNote("activity: resume")
         super.onResume()
         // Left early but never actually stopped (a screen of another app that came and went over this
         // one): what was freed comes back, as after a real stop.
@@ -272,6 +290,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
+        tunerNote("activity: start")
         super.onStart()
         // Paired with onStop (see [onVisibility]); notably the TV screensaver, which kicks in during a long pause.
         visibility.activityStarted()
