@@ -10,6 +10,7 @@ class StageGlyphsTest {
     @Test
     fun everyCoreGlyphButThePhoneOnesHasAnOwnTVIcon() = assertEquals(
         StageGlyph.entries.map { it.name } - setOf("PLUS", "MOON", "EYE"),
-        StageGlyphPaths.keys.map { it.name },
+        // SATELLITE is the fork's own glyph, with no core counterpart.
+        StageGlyphPaths.keys.map { it.name } - "SATELLITE",
     )
 }
