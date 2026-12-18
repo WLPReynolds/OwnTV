@@ -967,7 +967,7 @@ internal fun GuideSetNumberMenu(channel: ChannelEntity, onSet: (Int?) -> Unit, o
             enabled = true,
             onClick = { if (number != null) { onSet(number); onDismiss() } },
             modifier = Modifier.focusRequester(focus).onPreviewKeyEvent { e ->
-                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (e.nativeKeyEvent.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 val code = e.nativeKeyEvent.keyCode
                 when {
                     code in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> {
