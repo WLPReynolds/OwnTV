@@ -161,7 +161,7 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        tunerNote("activity: new intent ${intent.action} ${intent.data}")
+        tunerNote("activity: new intent ${intent.action} ${intent.data} from ${referrer?.host}")
         super.onNewIntent(intent)
         setIntent(intent)
         pendingDeepLink = LauncherDeepLink.parse(intent.data)
@@ -290,7 +290,9 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() {
-        tunerNote("activity: start")
+        // Temporary diagnostics: who brought the app to the front (Home needing several presses).
+        engines.tuner?.armNotes()
+        tunerNote("activity: start (from ${referrer?.host}, intent ${intent?.action})")
         super.onStart()
         // Paired with onStop (see [onVisibility]); notably the TV screensaver, which kicks in during a long pause.
         visibility.activityStarted()
@@ -328,6 +330,8 @@ open class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        engines.tuner?.armNotes()
+        tunerNote("activity: create (from ${referrer?.host}, restored=${savedInstanceState != null})")
         // Must be installed BEFORE super.onCreate() per the library's contract. It also applies
         // postSplashScreenTheme (Theme.OwnTV), so the activity ends up in the same theme as before.
         val splash = installSplashScreen()

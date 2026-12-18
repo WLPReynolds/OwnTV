@@ -27,11 +27,12 @@
 1	technical	app/src/main/java/tv/own/owntv/MainActivity.kt	DEPRECATION
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	OwnTVHome
 1	compiler	app/src/main/java/tv/own/owntv/MainActivity.kt	RememberReturnType
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: create (from ${referrer?.host}, restored=${savedInstanceState != null})
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: leave hint (Home)
-1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: new intent ${intent.action} ${intent.data}
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: new intent ${intent.action} ${intent.data} from ${referrer?.host}
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: pause (finishing=$isFinishing)
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: resume
-1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: start
+1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: start (from ${referrer?.host}, intent ${intent?.action})
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	activity: stop
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	after collection
 1	log	app/src/main/java/tv/own/owntv/MainActivity.kt	before collection
