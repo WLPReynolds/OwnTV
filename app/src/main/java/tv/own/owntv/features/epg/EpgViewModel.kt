@@ -124,6 +124,9 @@ class EpgViewModel(
     private val contentOrderDao: tv.own.owntv.core.database.dao.ContentOrderDao,
     /** Only for its invalidation tracker: a write to the channel or programme tables drops what loads keep. */
     private val database: tv.own.owntv.core.database.OwnTVDatabase,
+    /** The user's own satellite channel numbers, and the re-read that applies them. */
+    private val tunerNumbers: tv.own.owntv.core.tuner.TunerNumbers,
+    private val catalogSyncScheduler: tv.own.owntv.core.sync.work.CatalogSyncScheduler,
 ) : ViewModel() {
 
     /** The categories' search text, held here so it survives the player (see LiveViewModel). */
@@ -253,6 +256,60 @@ class EpgViewModel(
     /** Global guide shift in minutes; a per-channel override in [custom] wins over it. */
     private val epgOffset: StateFlow<Int> = settings.epgOffsetMinutes
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /**
+     * The side menu's Satellite: this guide over the TV tuner's playlist only, whatever is chosen at the
+     * top, with its own (fixed: All) category. The TV Guide and the rest never show the satellite playlist.
+     */
+    private val _satellite = MutableStateFlow(false)
+    val satellite: StateFlow<Boolean> = _satellite.asStateFlow()
+
+    fun setSatellite(on: Boolean) {
+        if (_satellite.value == on) return
+        _satellite.value = on
+        readGeneration++
+        load()
+    }
+
+    /** The playlists this guide reads: the satellite one in Satellite; the chosen IPTV ones otherwise,
+     *  plus the satellite one in Favourites (one combined Favourites list). */
+    private suspend fun guidePlaylistIds(pid: Long, filter: tv.own.owntv.core.live.LiveKey? = _categoryFilter.value): List<Long> = when {
+        _satellite.value -> tv.own.owntv.core.repository.tunerSourceIds(sourceDao, pid)
+        filter == tv.own.owntv.core.live.LiveKey.Favorites ->
+            activeSourceIds(settings, sourceDao, pid, MediaType.LIVE) + tv.own.owntv.core.repository.tunerSourceIds(sourceDao, pid)
+        else -> activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+    }
+
+    /** The category the guide shows: Satellite has none of its own to pick (All). */
+    private fun guideFilter(): tv.own.owntv.core.live.LiveKey? = if (_satellite.value) null else _categoryFilter.value
+
+    /** Whether "Set number" is offered: the satellite playlist's channels only. */
+    fun canSetNumber(channel: ChannelEntity): Boolean = channel.sourceId in tunerSourceIds.value && channel.remoteId != null
+
+    /**
+     * Give a satellite channel the user's own number (null: the TV's again). The playlist is read from
+     * the TV again at once, which numbers and orders it (a second or two, about 580 rows).
+     */
+    fun setOwnNumber(channel: ChannelEntity, number: Int?) {
+        val remoteId = channel.remoteId ?: return
+        tunerNumbers.set(channel.sourceId, remoteId, number)
+        viewModelScope.launch {
+            val source = sourceDao.getById(channel.sourceId) ?: return@launch
+            catalogSyncScheduler.enqueueSync(
+                source.id,
+                reason = "tuner_own_numbers",
+                contentTypes = tv.own.owntv.core.sync.SyncContentTypes.enabledOf(source),
+            )
+        }
+    }
+
+    /** The profile's satellite playlists (the dish badge in the combined Favourites). */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val tunerSourceIds: StateFlow<Set<Long>> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceDao.observeForProfile(pid) }
+        .map { list -> list.filter { it.type == tv.own.owntv.core.model.SourceType.TUNER }.map { it.id }.toSet() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
     /** Guide category filter, from the same list as Live TV: null = All channels. */
     private val _categoryFilter = MutableStateFlow<tv.own.owntv.core.live.LiveKey?>(null)
@@ -935,14 +992,14 @@ class EpgViewModel(
                 val pid = settings.activeProfileId.first()
                 // The playlist(s) the guide is showing (the top-right choice), not every playlist on the
                 // profile: with a 400-channel playlist picked it scored a 55k lineup too.
-                val playlistIds = if (pid < 0) emptyList() else activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+                val playlistIds = if (pid < 0) emptyList() else guidePlaylistIds(pid)
                 if (playlistIds.isEmpty()) { _matchSummary.value = EpgMatchSummary.AddPlaylist; return@launch }
                 val cust = customize.observe(pid, MediaType.LIVE).first()
 
                 // Only the category the guide is showing; the count comes back as the channels are scored.
                 val outcome = autoMatcher.run(
                     cust, playlistIds,
-                    only = matchScope(pid, _categoryFilter.value),
+                    only = matchScope(pid, guideFilter()),
                     onProgress = { done, total -> _matchProgress.value = done to total },
                 )
                 if (!outcome.hadCandidates) { finishRun(EpgMatchSummary.NoData); return@launch }
@@ -1091,7 +1148,7 @@ class EpgViewModel(
     suspend fun moveChannel(channel: ChannelEntity, delta: Int): Int? {
         if (!canMoveChannels(channel)) return null
         val pid = currentProfileId() ?: return null
-        val filter = _categoryFilter.value
+        val filter = guideFilter()
         val sort = sortGuide.value
         val favs = favouriteIdsOnScreen
         val favouritesFirst = sort == SettingsRepository.GuideSort.FAVORITES && filter != tv.own.owntv.core.live.LiveKey.Favorites
@@ -1130,7 +1187,7 @@ class EpgViewModel(
      */
     private suspend fun fullFavouriteOrder(pid: Long, visible: List<Long>): List<Long> {
         val fav = tv.own.owntv.core.database.entity.ContentOrderEntity.FAV_CONTEXT
-        val playlistIds = activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+        val playlistIds = guidePlaylistIds(pid, tv.own.owntv.core.live.LiveKey.Favorites)
         val effective = channelDao.snapshotFavoritesManual(pid, fav, playlistIds, MAX_CHANNELS).map { it.id }
         val effectiveSet = effective.toHashSet()
         // Still favourites, so a row left by an unfavourited channel is dropped as before.
@@ -1195,7 +1252,7 @@ class EpgViewModel(
             builtFilter = NotBuilt; _switchingCategory.value = false
             return
         }
-        val playlistIds = activeSourceIds(settings, sourceDao, pid, MediaType.LIVE)
+        val playlistIds = guidePlaylistIds(pid)
         val epgIds = epgSourceStore.getAll().map { it.id }
         // Channels come from the playlists; guide data is matched from BOTH the playlists' own EPG
         // (kept for compatibility) and the standalone EPG sources — by epgChannelId across all ids.
@@ -1247,8 +1304,8 @@ class EpgViewModel(
         // A provider folder of a playlist the guide no longer shows (the playlist picker moved to
         // another one, e.g. from IPTV to Satellite) would leave an empty grid under an "All channels"
         // label: show All instead, and put All on the button.
-        val asked = _categoryFilter.value
-        val staleFolder = (asked as? tv.own.owntv.core.live.LiveKey.Folder)
+        val asked = guideFilter()
+        val staleFolder = !_satellite.value && (asked as? tv.own.owntv.core.live.LiveKey.Folder)
             ?.let { f -> categoryDao.getById(f.id)?.sourceId?.let { it !in playlistIds } ?: true } == true
         if (staleFolder) placeCategoryFilter(null)
         val filter = if (staleFolder) null else asked
@@ -1369,7 +1426,7 @@ class EpgViewModel(
             loading = false, message = message, hasEpgSources = hasEpg,
         )
         builtFilter = filter
-        _switchingCategory.value = _categoryFilter.value != filter
+        _switchingCategory.value = guideFilter() != filter
         val askedAt = loadAskedAt.takeIf { it > 0 } ?: loadStartedAt
         loadAskedAt = 0L
         _timing.value = GuideTiming(askedAt, android.os.SystemClock.elapsedRealtime() - askedAt)

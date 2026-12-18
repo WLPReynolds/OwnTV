@@ -157,6 +157,7 @@ private val MenuSections = listOf(
     MainSection.FAVOURITES to OwnTVIcon.FAVORITE,
     MainSection.LIVE_TV to OwnTVIcon.LIVE_TV,
     MainSection.EPG to OwnTVIcon.EPG,
+    MainSection.SATELLITE to OwnTVIcon.SATELLITE,
     MainSection.MOVIES to OwnTVIcon.MOVIES,
     MainSection.SPORTS to OwnTVIcon.SPORTS,
     MainSection.SERIES to OwnTVIcon.SERIES,

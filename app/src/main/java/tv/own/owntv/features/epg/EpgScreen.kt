@@ -204,6 +204,8 @@ fun EpgScreen(
     /** The side menu's Favourites: the favourite channels only, in their own order, with no category or
      *  order chips. The TV Guide's own category is put back on leaving. */
     favouritesMode: Boolean = false,
+    /** The side menu's Satellite: the TV tuner's channels only, with no category chip. */
+    satelliteMode: Boolean = false,
     onListView: () -> Unit = {},
     /** How ▶ from the rail enters the guide: at the grid row focus was on (the rail's entry hook, as Home's). */
     onEntryHook: (((() -> Boolean)?) -> Unit)? = null,
@@ -259,10 +261,13 @@ fun EpgScreen(
     }
     val followsLive by liveVm.guideFollowsLive.collectAsStateWithLifecycle()
     LaunchedEffect(liveMode, liveSelected) { if (liveMode) vm.placeCategoryFilter(liveSelected) }
+    // Satellite and the TV Guide are this one screen too: which playlists it reads follows the section.
+    LaunchedEffect(satelliteMode) { vm.setSatellite(satelliteMode && !liveMode) }
+    val tunerIds by vm.tunerSourceIds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
         // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
-        if (!liveMode && !favouritesMode && !restoreFocus) {
+        if (!liveMode && !favouritesMode && !satelliteMode && !restoreFocus) {
             vm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
         }
         vm.load() // reload from DB each time the guide is opened
@@ -470,6 +475,7 @@ fun EpgScreen(
     var menuFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var detailsFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var channelMenuFor by remember { mutableStateOf<ChannelEntity?>(null) }
+    var numberFor by remember { mutableStateOf<ChannelEntity?>(null) }
     var recordMenuFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var askPlayerFor by remember { mutableStateOf<Pair<ChannelEntity, EpgProgrammeEntity>?>(null) }
     var matchingChannel by remember { mutableStateOf<ChannelEntity?>(null) }
@@ -486,7 +492,7 @@ fun EpgScreen(
     var searchHadFocus by remember { mutableStateOf(false) }
     // Where focus goes back to when an overlay closes: the control or button that opened it.
     var returnTo by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val anyOverlay = menuFor != null || detailsFor != null || channelMenuFor != null || recordMenuFor != null || askPlayerFor != null || matchingChannel != null ||
+    val anyOverlay = menuFor != null || detailsFor != null || channelMenuFor != null || numberFor != null || recordMenuFor != null || askPlayerFor != null || matchingChannel != null ||
         offsetChannel != null || orderOpen || dayOpen || review.isNotEmpty()
     var hadOverlay by remember { mutableStateOf(false) }
     LaunchedEffect(anyOverlay) {
@@ -533,6 +539,7 @@ fun EpgScreen(
         onEpgOffset = { offsetChannel = ch },
         onMove = { d -> moveChannelBy(ch, d) },
         moveAvailable = vm.canMoveChannels(ch),
+        onSetNumber = if (vm.canSetNumber(ch)) ({ numberFor = ch }) else null,
     )
 
     // Channel names as the rows show them: provider tags parsed off, and the category's own name left out
@@ -674,6 +681,7 @@ fun EpgScreen(
             Text(
                 stringResource(
                     when {
+                        satelliteMode -> R.string.fork_nav_satellite
                         favouritesMode -> R.string.common_nav_favorites
                         liveMode -> R.string.common_nav_live_tv
                         else -> R.string.content_epg_title
@@ -688,8 +696,9 @@ fun EpgScreen(
                 modifier = Modifier.focusRequester(dayTool),
             )
             StageTool(text = stringResource(R.string.content_epg_now_short), icon = OwnTVIcon.NOW, onClick = { showTime(System.currentTimeMillis()); cursorTime = System.currentTimeMillis() })
-            // Favourites is one fixed list in its own order: no category or order to pick.
-            if (!favouritesMode) {
+            // Favourites is one fixed list in its own order: no category or order to pick. Satellite
+            // shows all its channels (its categories are TV, Radio and the hidden Other services).
+            if (!favouritesMode && !satelliteMode) {
                 StageTool(
                     text = null, icon = OwnTVIcon.LIST, value = categoryLabel, valueAccent = true, trailingIcon = OwnTVIcon.CHEVRON_DOWN,
                     onClick = { sheetFromGrid = false; sheetOpen = true },
@@ -804,6 +813,8 @@ fun EpgScreen(
                                         channel = channel,
                                         name = rowName(channel),
                                         dot = playlistMarks[channel.sourceId]?.shownColor,
+                                        // Combined Favourites: a dish on the satellite ones.
+                                        satellite = favouritesMode && channel.sourceId in tunerIds,
                                         labelWidth = labelW,
                                         numberWidth = numberWidth,
                                         windowStart = state.windowStart,
@@ -997,8 +1008,12 @@ fun EpgScreen(
             onEpgOffset = { offsetChannel = ch },
             onMove = { d -> moveChannelBy(ch, d) },
             moveAvailable = vm.canMoveChannels(ch),
+            onSetNumber = if (vm.canSetNumber(ch)) ({ numberFor = ch }) else null,
             onDismiss = { channelMenuFor = null },
         )
+    }
+    numberFor?.let { ch ->
+        GuideSetNumberMenu(channel = ch, onSet = { vm.setOwnNumber(ch, it) }, onDismiss = { numberFor = null })
     }
     if (dayOpen) {
         val days = remember(state.windowStart, state.windowEnd) {
@@ -1068,6 +1083,7 @@ private fun GuideRow(
     channel: ChannelEntity,
     name: String,
     dot: Color?,
+    satellite: Boolean = false,
     labelWidth: androidx.compose.ui.unit.Dp,
     numberWidth: androidx.compose.ui.unit.Dp,
     windowStart: Long,
@@ -1109,7 +1125,7 @@ private fun GuideRow(
     LaunchedEffect(focused, cursorTime, programmes) { if (focused) onShow(programmeAt(programmes, cursorTime)) }
     val rowSelected = focused && !cellMode
     Row(Modifier.fillMaxWidth().height(GuideGridDefaults.RowHeight), verticalAlignment = Alignment.CenterVertically) {
-        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, modifier = Modifier.width(labelWidth), tuned = tuned)
+        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, modifier = Modifier.width(labelWidth), tuned = tuned, satellite = satellite)
         Box(
             Modifier
                 .weight(1f)

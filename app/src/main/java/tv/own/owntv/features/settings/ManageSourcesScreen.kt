@@ -102,6 +102,9 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
     var listsImportFor by remember { mutableStateOf<SourceEntity?>(null) }
     var nameCleanup by remember { mutableStateOf<SourceEntity?>(null) }
     val skipHiddenSources by vm.skipHiddenCategorySources.collectAsStateWithLifecycle()
+    // The satellite playlist's diagnostics switch (the on-screen readout over the player).
+    val tunerEngine: tv.own.owntv.player.TunerEngine = org.koin.compose.koinInject()
+    val tunerDiag by tunerEngine.diagnostics.collectAsStateWithLifecycle()
     var skipHiddenFor by remember { mutableStateOf<SourceEntity?>(null) }
     val categoriesOnlySources by vm.categoriesOnlySources.collectAsStateWithLifecycle()
     var downloadContentFor by remember { mutableStateOf<SourceEntity?>(null) }
@@ -387,6 +390,8 @@ fun ManageSourcesScreen(onBack: () -> Unit, modifier: Modifier = Modifier, start
                         onResync = { contextId = source.id; contextIndex = index; resyncChoice = source },
                         onCleanNames = { contextId = source.id; contextIndex = index; nameCleanup = source },
                         skipHidden = if (source.type == SourceType.XTREAM) source.id in skipHiddenSources else null,
+                        satelliteDiag = if (source.type == SourceType.TUNER) tunerDiag else null,
+                        onSatelliteDiag = { tunerEngine.setDiagnostics(!tunerDiag) },
                         onSkipHidden = { contextId = source.id; contextIndex = index; skipHiddenFor = source },
                         categoriesOnly = source.type == SourceType.XTREAM && source.id in categoriesOnlySources,
                         onDownloadContent = { contextId = source.id; contextIndex = index; downloadContentFor = source },
@@ -540,6 +545,9 @@ private fun SourceRow(
     /** Xtream only: whether hidden categories are left out of a refresh (null: not offered). */
     skipHidden: Boolean?,
     onSkipHidden: () -> Unit,
+    /** Satellite only: whether the diagnostics readout is on (null: not offered). */
+    satelliteDiag: Boolean? = null,
+    onSatelliteDiag: () -> Unit = {},
     /** Still downloading the category lists only: offer "Download content now" first. */
     categoriesOnly: Boolean,
     onDownloadContent: () -> Unit,
@@ -602,6 +610,13 @@ private fun SourceRow(
                 OwnTVIcon.EYE_OFF,
                 stringResource(if (skip) R.string.fork_skip_hidden_action_on else R.string.fork_skip_hidden_action_off),
                 onSkipHidden,
+            )
+        },
+        satelliteDiag?.let { on ->
+            StageAction(
+                OwnTVIcon.INFO,
+                stringResource(if (on) R.string.fork_satellite_diag_on else R.string.fork_satellite_diag_off),
+                onSatelliteDiag,
             )
         },
         if (source.type != SourceType.JELLYFIN) StageAction(OwnTVIcon.SEND, stringResource(R.string.fork_lists_export), onExportLists) else null,

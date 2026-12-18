@@ -99,7 +99,7 @@ data class NowPlayingRail(val logoUrl: String?, val audioMode: Boolean, val play
 /** The rail order: Search first, Favourites then Live TV and the Guide, Sports after Movies, More last. */
 private val StageRailOrder = listOf(
     MainSection.SEARCH, MainSection.HOME, MainSection.FAVOURITES, MainSection.LIVE_TV, MainSection.EPG,
-    MainSection.MOVIES, MainSection.SPORTS, MainSection.SERIES, MainSection.DOWNLOADS, MainSection.FILES,
+    MainSection.SATELLITE, MainSection.MOVIES, MainSection.SPORTS, MainSection.SERIES, MainSection.DOWNLOADS, MainSection.FILES,
 )
 
 /** The rail's width with names: Normal 280 · Wide 340 · Extra wide 400; Compact is the 84 capsule. */
@@ -324,6 +324,7 @@ private val MainSection.stageIcon: OwnTVIcon
         MainSection.HOME -> OwnTVIcon.HOME
         MainSection.LIVE_TV -> OwnTVIcon.LIVE_TV
         MainSection.EPG -> OwnTVIcon.EPG
+        MainSection.SATELLITE -> OwnTVIcon.SATELLITE
         MainSection.FAVOURITES -> OwnTVIcon.FAVORITE
         MainSection.SPORTS -> OwnTVIcon.SPORTS
         MainSection.MOVIES -> OwnTVIcon.MOVIES

@@ -355,6 +355,16 @@ class LiveViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, Ctx(-1L, emptyList(), emptyMap()))
 
+    /** The profile's satellite (TV tuner) playlists: outside [ctx], which is Live TV's IPTV playlists. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val tunerSourceIds: StateFlow<Set<Long>> = settings.activeProfileId
+        .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceDao.observeForProfile(pid) }
+        .map { list -> list.filter { it.type == tv.own.owntv.core.model.SourceType.TUNER }.map { it.id }.toSet() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    fun tunerSourceIdsNow(): Set<Long> = tunerSourceIds.value
+
     /** Empty for zero/one active Live source so single-playlist layouts stay unchanged. */
     val providerNames: StateFlow<Map<Long, String>> = ctx
         .map { c -> c.sourceNames.takeIf { it.size > 1 } ?: emptyMap() }
@@ -1535,10 +1545,19 @@ class LiveViewModel(
         }?.takeIf { !customize.sealsCategory(pid, it.categoryId) }
     }
 
+    /** Whether [channel] is on the TV's own tuner (the Satellite section's playlist). */
+    suspend fun isTunerChannel(channel: ChannelEntity): Boolean =
+        getSource(channel.sourceId)?.type == tv.own.owntv.core.model.SourceType.TUNER
+
     /** Final startup/deep-entry visibility check, including profile source and Customize policy. */
     suspend fun isVisibleToActiveProfile(channel: ChannelEntity): Boolean {
         val current = ctx.first { it.profileId >= 0L }
-        if (channel.sourceId !in current.sourceIds) return false
+        // The satellite playlist is outside Live TV's playlists (it has its own section) but its
+        // channels still resume at start-up and play from Satellite and Favourites.
+        if (channel.sourceId !in current.sourceIds &&
+            !(sourceDao.getById(channel.sourceId)?.type == tv.own.owntv.core.model.SourceType.TUNER &&
+                channel.sourceId in sourceDao.sourceIdsForProfile(current.profileId))
+        ) return false
         if (!tv.own.owntv.core.content.AdultCategoryClassifier.allows(current.profileId, channel.categoryId, profileDao, categoryDao) || customize.sealsCategory(current.profileId, channel.categoryId)) return false
         val customizations = customize.observeVisible(current.profileId, MediaType.LIVE).first()
         if (CustomizeKeys.channel(channel) in customizations.hiddenItems) return false

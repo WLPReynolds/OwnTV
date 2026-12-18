@@ -203,7 +203,9 @@ class ShellViewModel(
     /** The active (default) source's name for the sidebar; null means the profile has none. */
     val sourceSummary: StateFlow<String?> = settings.activeProfileId
         .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList<tv.own.owntv.core.database.entity.SourceEntity>()) else sourceRepository.observeSources(pid) }
-        .combine(settings.defaultSourceId) { sources, defaultId ->
+        .combine(settings.defaultSourceId) { all, defaultId ->
+            // The top bar names the IPTV playlist; a satellite-only profile shows its satellite one.
+            val sources = all.filter { it.type != tv.own.owntv.core.model.SourceType.TUNER }.ifEmpty { all }
             when {
                 sources.isEmpty() -> null
                 else -> (sources.firstOrNull { it.id == defaultId } ?: sources.first()).name
@@ -214,6 +216,8 @@ class ShellViewModel(
     /** The active profile's playlists, for the top-bar quick switcher (empty when the profile has none). */
     val playlists: StateFlow<List<tv.own.owntv.core.database.entity.SourceEntity>> = settings.activeProfileId
         .flatMapLatest { pid -> if (pid < 0) flowOf(emptyList()) else sourceRepository.observeSources(pid) }
+        // The quick switcher picks among the IPTV playlists; the satellite one is its own section.
+        .map { list -> list.filter { it.type != tv.own.owntv.core.model.SourceType.TUNER } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** The chosen active-playlist filter: -1 = All playlists (merged view), else a single playlist id. */

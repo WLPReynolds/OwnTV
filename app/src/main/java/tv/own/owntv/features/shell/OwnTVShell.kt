@@ -505,7 +505,8 @@ fun OwnTVShell(
                     epgVm.placeCategoryFilter(liveVm.railKeyOf(ch))
                     epgVm.noteChannelTuned(ch)
                     restoreFocus = true
-                    onSelectSection(MainSection.EPG)
+                    // A satellite channel goes back to Satellite, the guide it lives in.
+                    onSelectSection(if (liveVm.isTunerChannel(ch)) MainSection.SATELLITE else MainSection.EPG)
                     zapSource = MainSection.LIVE_TV
                     // There is no caller-owned browse rail here. Let LiveViewModel build the channel's
                     // provider context instead of permanently arming a one-item list that disables CH+/CH-.
@@ -542,7 +543,13 @@ fun OwnTVShell(
                         // from the player.
                         if (toGuide) epgVm.focusPlayingOnLoad = true
                     }
-                    onSelectSection(if (toGuide) MainSection.EPG else MainSection.LIVE_TV)
+                    onSelectSection(
+                        when {
+                            liveVm.isTunerChannel(ch) -> MainSection.SATELLITE
+                            toGuide -> MainSection.EPG
+                            else -> MainSection.LIVE_TV
+                        },
+                    )
                 }
             }
             // Open straight to Live TV on the Favorites folder, with focus landing inside the channel list
@@ -660,7 +667,7 @@ fun OwnTVShell(
         subtitleController.clear() // leaving the player drops the OpenSubtitles item context
         if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
         // Closing back into a guide: it focuses the channel that was playing (zapped-to included).
-        epgVm.focusPlayingOnLoad = selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES ||
+        epgVm.focusPlayingOnLoad = selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE ||
             (selectedSection == MainSection.LIVE_TV && liveVm.liveView.value == tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE)
         restoreFocus = true
         if (selectedSection != MainSection.FILES) focusRail()
@@ -1042,7 +1049,7 @@ fun OwnTVShell(
     // The preview runs on the ExoPlayer live engine, not mpv: stopping only mpv here (as when the preview
     // was mpv) left it decoding and holding a provider connection after a shortcut or deep link out.
     LaunchedEffect(selectedSection, playerMode) {
-        if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && selectedSection != MainSection.FAVOURITES && playerMode == PlayerMode.NONE) liveVm.stopPreview()
+        if (selectedSection != MainSection.LIVE_TV && selectedSection != MainSection.EPG && selectedSection != MainSection.FAVOURITES && selectedSection != MainSection.SATELLITE && playerMode == PlayerMode.NONE) liveVm.stopPreview()
         if (selectedSection != MainSection.HOME || playerMode != PlayerMode.NONE) homeVm.stopPreview()
     }
 
@@ -1234,7 +1241,7 @@ fun OwnTVShell(
       // the player), and so is everything under the music player's full-screen HUD.
       val fullscreen = playerMode == PlayerMode.FULLSCREEN || playerMode == PlayerMode.AUDIO_HUD
       val guideBehindPlayer = playerMode == PlayerMode.FULLSCREEN &&
-          (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES)
+          (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE)
       if (!fullscreen || guideBehindPlayer) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -1316,7 +1323,7 @@ fun OwnTVShell(
                     homeVm.stopPreview()
                     // Live TV set to play externally → the channel went to another app;
                     // don't mount the fullscreen player over it.
-                    if (playerMode != PlayerMode.MINI && !liveVm.externalPlayerOn.value) playerMode = PlayerMode.FULLSCREEN
+                    if (playerMode != PlayerMode.MINI && (!liveVm.externalPlayerOn.value || ch.sourceId in liveVm.tunerSourceIdsNow())) playerMode = PlayerMode.FULLSCREEN
                 }
                 val guidePlayCatchup: (ChannelEntity, tv.own.owntv.core.database.entity.EpgProgrammeEntity) -> Unit = { ch, prog ->
                     restoreFocus = false
@@ -1624,9 +1631,10 @@ fun OwnTVShell(
                         // their own order. One screen in two modes, from this one place, so moving between them
                         // keeps the screen — toolbar, grid and the preview's video surface — instead of building
                         // a second copy (a black preview until the stream's next full frame, and a slower switch).
-                        selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES -> {
+                        selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE -> {
                             val favourites = selectedSection == MainSection.FAVOURITES
                             EpgScreen(
+                                satelliteMode = selectedSection == MainSection.SATELLITE,
                                 onFullscreen = { openFullscreen() },
                                 // In Favourites the guide passes LiveKey.Favorites, so the player's list is the favourites.
                                 onPlayChannel = guidePlayChannel,
@@ -1679,10 +1687,10 @@ fun OwnTVShell(
                 onPlaylistClick = { showPlaylistPicker = true },
                 // Out of reach from deep in a list: from the rail or on Home only.
                 pillsFocusable = focusedLayer == ShellLayer.SIDEBAR || clusterFocused || selectedSection == MainSection.HOME ||
-                    (guideToolbarFocused && (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES)),
+                    (guideToolbarFocused && (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE)),
                 playlistFocusRequester = playlistPillFocus,
                 onPlaylistDown = guideGridFocus.takeIf {
-                    selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES
+                    selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE
                 },
                 weatherInfo = weatherInfo,
                 weatherFahrenheit = weatherFahrenheit,
@@ -1710,7 +1718,7 @@ fun OwnTVShell(
                 contentFocusRequester = contentAreaFocus,
                 enterContent = when (selectedSection) {
                     MainSection.HOME -> homeEntry
-                    MainSection.EPG, MainSection.LIVE_TV, MainSection.FAVOURITES -> guideEntry
+                    MainSection.EPG, MainSection.LIVE_TV, MainSection.FAVOURITES, MainSection.SATELLITE -> guideEntry
                     MainSection.MOVIES, MainSection.SERIES -> vodEntry
                     MainSection.DOWNLOADS -> downloadsEntry
                     MainSection.FILES -> filesEntry
@@ -2291,7 +2299,8 @@ fun OwnTVShell(
             }
         }
       }
-      // Temporary: satellite diagnostics, over everything for five minutes after a satellite tune.
+      // Satellite diagnostics (switched on in the Satellite playlist's menu), over everything for five
+      // minutes after a satellite tune.
       tunerEngine?.let { tv.own.owntv.player.TunerDiagnosticsPanel(it, Modifier.align(Alignment.TopStart)) }
 
     // The Settings PIN before a long-press change, when the Settings lock asks for it.
@@ -2340,7 +2349,7 @@ fun OwnTVShell(
     val epgMatchToast = tv.own.owntv.ui.components.rememberInAppToast()
     val shellLiveView by liveVm.liveView.collectAsStateWithLifecycle()
     val guideOnScreen = playerMode != PlayerMode.FULLSCREEN && multiview == null &&
-        (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES ||
+        (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE ||
             (selectedSection == MainSection.LIVE_TV && shellLiveView == tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE))
     val currentGuideOnScreen by rememberUpdatedState(guideOnScreen)
     var finishedMatch by remember { mutableStateOf<tv.own.owntv.features.epg.EpgMatchSummary?>(null) }

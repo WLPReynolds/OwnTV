@@ -47,6 +47,7 @@ import tv.own.owntv.ui.components.jumpLazyListTo
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -267,7 +268,7 @@ private const val MARQUEE_DELAY_MS = 1_000
  * that is playing ([tuned]) has a filled ▶ after its name, focused or not, as TiviMate marks it.
  */
 @Composable
-internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?, selected: Boolean, numberWidth: Dp, modifier: Modifier = Modifier, tuned: Boolean = false) {
+internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?, selected: Boolean, numberWidth: Dp, modifier: Modifier = Modifier, tuned: Boolean = false, satellite: Boolean = false) {
     val a = stageAccent
     Row(
         modifier.padding(start = 8.mpx),
@@ -292,6 +293,7 @@ internal fun GuideChannelLabel(channel: ChannelEntity, name: String, dot: Color?
             ),
         )
         if (tuned) OwnTVIcon(OwnTVIcon.PLAY, a.accent, Modifier.size(18.mpx), filled = true)
+        if (satellite) OwnTVIcon(OwnTVIcon.SATELLITE, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 8.mpx).size(20.mpx))
         if (channel.catchup) OwnTVIcon(OwnTVIcon.REWIND, if (selected) a.accent else StageColors.Dim, Modifier.padding(end = 8.mpx).size(20.mpx))
     }
 }
@@ -352,6 +354,8 @@ internal class GuideProgrammeActions(
      *  (Live TV's schedule). [moveAvailable] false shows the rows with a hint instead. */
     val onMove: ((Int) -> Unit)? = null,
     val moveAvailable: Boolean = false,
+    /** Satellite channels: give it the user's own number. */
+    val onSetNumber: (() -> Unit)? = null,
 )
 
 /**
@@ -374,6 +378,7 @@ internal fun guideProgrammeActions(
     autoMatch: Boolean = true,
     onMove: ((Int) -> Unit)? = null,
     moveAvailable: Boolean = false,
+    onSetNumber: (() -> Unit)? = null,
 ): GuideProgrammeActions {
     val recordingRows by vm.recordingRows.collectAsStateWithLifecycle()
     val reminderRows by vm.reminderRows.collectAsStateWithLifecycle()
@@ -419,6 +424,7 @@ internal fun guideProgrammeActions(
         onEpgOffset = onEpgOffset,
         onMove = onMove,
         moveAvailable = moveAvailable,
+        onSetNumber = onSetNumber,
     )
 }
 
@@ -508,6 +514,9 @@ internal fun GuideProgrammeMenu(title: String, subtitle: String, actions: GuideP
             text = stringResource(R.string.content_hide_channel), icon = OwnTVIcon.EYE_OFF,
             onClick = { actions.onHide(); onDismiss() },
         )
+        actions.onSetNumber?.let { set ->
+            StageMenuItem(text = stringResource(R.string.fork_set_number), icon = OwnTVIcon.PENCIL, onClick = { onDismiss(); set() })
+        }
         if (actions.onMove != null) {
             val avail = actions.moveAvailable
             StageMenuItem(
@@ -612,6 +621,7 @@ internal fun GuideChannelMenu(
     onEpgOffset: () -> Unit,
     onMove: ((Int) -> Unit)? = null,
     moveAvailable: Boolean = false,
+    onSetNumber: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -630,6 +640,9 @@ internal fun GuideChannelMenu(
             icon = OwnTVIcon.FAVORITE, onClick = { onFavorite(); onDismiss() },
         )
         StageMenuItem(text = stringResource(R.string.content_hide_channel), icon = OwnTVIcon.EYE_OFF, onClick = { onHide(); onDismiss() })
+        if (onSetNumber != null) {
+            StageMenuItem(text = stringResource(R.string.fork_set_number), icon = OwnTVIcon.PENCIL, onClick = { onDismiss(); onSetNumber() })
+        }
         if (onMove != null) {
             val avail = moveAvailable
             StageMenuItem(
@@ -930,5 +943,52 @@ internal fun ReminderPrompt(
                 }
             }
         }
+    }
+}
+
+/**
+ * Set number (satellite channels): the remote's number keys type it, ◀ takes a digit off, OK saves.
+ * "Use the TV's number" gives the channel its own number back.
+ */
+@Composable
+internal fun GuideSetNumberMenu(channel: ChannelEntity, onSet: (Int?) -> Unit, onDismiss: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    var typed by remember { mutableStateOf("") }
+    GuideMenuHost(x = 1150f, top = 64.mpx, width = 560.mpx, onDismiss = onDismiss) {
+        StageMenuHeader(
+            title = listOfNotNull(channel.number?.toString(), tv.own.owntv.core.live.ProviderTags.parse(channel.name).name).joinToString(" · "),
+            subtitle = stringResource(R.string.fork_set_number_hint),
+        )
+        val number = typed.toIntOrNull()?.takeIf { it > 0 }
+        StageMenuItem(
+            text = if (number == null) stringResource(R.string.fork_set_number_type) else stringResource(R.string.fork_set_number_save, number),
+            icon = OwnTVIcon.CHECK,
+            enabled = true,
+            onClick = { if (number != null) { onSet(number); onDismiss() } },
+            modifier = Modifier.focusRequester(focus).onPreviewKeyEvent { e ->
+                if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val code = e.nativeKeyEvent.keyCode
+                when {
+                    code in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9 -> {
+                        if (typed.length < 4) typed = (typed + (code - android.view.KeyEvent.KEYCODE_0)).trimStart('0')
+                        true
+                    }
+                    code in android.view.KeyEvent.KEYCODE_NUMPAD_0..android.view.KeyEvent.KEYCODE_NUMPAD_9 -> {
+                        if (typed.length < 4) typed = (typed + (code - android.view.KeyEvent.KEYCODE_NUMPAD_0)).trimStart('0')
+                        true
+                    }
+                    code == android.view.KeyEvent.KEYCODE_DPAD_LEFT || code == android.view.KeyEvent.KEYCODE_DEL -> {
+                        typed = typed.dropLast(1)
+                        true
+                    }
+                    else -> false
+                }
+            },
+        )
+        StageMenuItem(
+            text = stringResource(R.string.fork_set_number_reset), icon = OwnTVIcon.REFRESH,
+            onClick = { onSet(null); onDismiss() },
+        )
     }
 }

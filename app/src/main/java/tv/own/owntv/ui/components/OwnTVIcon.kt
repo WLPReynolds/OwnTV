@@ -54,6 +54,8 @@ enum class OwnTVIcon {
     SPORTS,
     // Voice search, beside the search field.
     MIC,
+    // The fork's Satellite section and satellite-favourite badge: a dish.
+    SATELLITE,
 }
 
 /** Parsed once: [StageGlyphPaths] in 24-unit coordinates. */

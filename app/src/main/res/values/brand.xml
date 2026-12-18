@@ -79,4 +79,11 @@ The playlist refreshes now.</string>
     <string name="fork_satellite_add" translatable="false">Satellite (built-in tuner)</string>
     <string name="fork_satellite_add_desc" translatable="false">The channels from this TV\'s own satellite tuner</string>
     <string name="fork_satellite_add_help" translatable="false">Adds the channels the TV has already scanned from its satellite tuner as a playlist. The TV asks once whether Slightly Good TV may read its channel list: choose Allow. Encrypted channels and those hidden in the TV\'s own channel list are left out. After a rescan in the Philips TV menu, the list updates the next time the app starts.</string>
+    <string name="fork_satellite_diag_off" translatable="false">Diagnostics: off</string>
+    <string name="fork_satellite_diag_on" translatable="false">Diagnostics: on</string>
+    <string name="fork_set_number" translatable="false">Set number</string>
+    <string name="fork_set_number_hint" translatable="false">Type it with the remote\'s number keys (◀ deletes)</string>
+    <string name="fork_set_number_type" translatable="false">Type a number…</string>
+    <string name="fork_set_number_save" translatable="false">Save as %1$d</string>
+    <string name="fork_set_number_reset" translatable="false">Use the TV\'s number</string>
 </resources>

@@ -88,7 +88,7 @@ class CustomizeViewModel(
     // chosen "active playlist" filter also applies HERE: with playlist A selected you only see A's
     // categories, not B's. "All playlists" (default -1) still shows the merged set. Per-section Off
     // flags also hide that source's categories for the selected section.
-    private val ctx: StateFlow<Ctx> = activeProfileSources(settings, sourceDao)
+    private val ctx: StateFlow<Ctx> = activeProfileSources(settings, sourceDao, includeTuner = true)
         .map { aps -> Ctx(aps.profileId, aps.sources) }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, Ctx(-1L, emptyList()))
