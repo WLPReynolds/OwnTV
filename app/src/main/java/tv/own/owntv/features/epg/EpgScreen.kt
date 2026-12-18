@@ -264,6 +264,8 @@ fun EpgScreen(
     // Satellite and the TV Guide are this one screen too: which playlists it reads follows the section.
     LaunchedEffect(satelliteMode) { vm.setSatellite(satelliteMode && !liveMode) }
     val tunerIds by vm.tunerSourceIds.collectAsStateWithLifecycle()
+    val tunerPreview by liveVm.previewOnTuner.collectAsStateWithLifecycle()
+    val tunerFull by liveVm.liveOnTuner.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
         // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
@@ -647,6 +649,8 @@ fun EpgScreen(
             previewEngine = liveVm.previewEngine,
             showVideo = effectivePreview && previewArmed,
             modifier = Modifier.width(640.mpx),
+            // Satellite: the pane's own TvView, while full screen is not holding the tuner.
+            tunerEngine = liveVm.tunerEngine?.takeIf { tunerPreview && !tunerFull },
         )
         // … and the programme under the cursor, with what it can do.
         Box(Modifier.weight(1f).fillMaxHeight()) {

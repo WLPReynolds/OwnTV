@@ -1231,6 +1231,9 @@ class LiveViewModel(
     /** Full screen is on the TV's own tuner (a satellite channel) rather than mpv or ExoPlayer. */
     val liveOnTuner: StateFlow<Boolean> = live.liveOnTuner
 
+    /** The guide's preview pane is on a satellite channel (drawn by the TV input, not ExoPlayer). */
+    val previewOnTuner: StateFlow<Boolean> = live.previewOnTuner
+
     /** The satellite channel last tuned, for hiding it when the TV says it is encrypted. */
     private var lastTunerChannel: ChannelEntity? = null
 
@@ -1523,7 +1526,10 @@ class LiveViewModel(
         // focus and re-applies the preview mute — so we can leave it running here. But when live preview
         // is OFF, nothing ever re-takes it, and the engine would keep decoding the (unmuted) channel's
         // audio in the background after exit. Stop it so leaving fullscreen actually silences the stream.
-        if (!livePreviewEnabled.value) live.stopExo()
+        if (!livePreviewEnabled.value) {
+            live.stopExo()
+            live.stopTunerPreview()
+        }
     }
 
     fun clearLiveOnExo() {
