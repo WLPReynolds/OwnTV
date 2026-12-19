@@ -1351,7 +1351,7 @@ class EpgViewModel(
             // The category first, then the order: a category is a few dozen channels, so the sort no longer
             // runs over every channel of the playlists. Same result — the sort is stable and the category
             // test does not depend on position.
-            val matched = applyEpgMatches(auto, cust, playlistIds, q).let { all ->
+            val matched = applyEpgMatches(auto, cust, playlistIds, q, hiddenCatIds).let { all ->
                 when (filter) {
                     null, tv.own.owntv.core.live.LiveKey.All -> all
                     tv.own.owntv.core.live.LiveKey.Catchup -> all.filter { it.catchup }
@@ -1529,6 +1529,8 @@ class EpgViewModel(
         cust: tv.own.owntv.core.customize.SectionCustomizations,
         playlistIds: List<Long>,
         query: String,
+        /** Hidden categories: a matched channel in one stays out, as it does without a match. */
+        hiddenCatIds: Set<Long> = emptySet(),
     ): List<ChannelEntity> {
         val matches = cust.epgMatches
         if (matches.isEmpty()) return auto
@@ -1565,6 +1567,8 @@ class EpgViewModel(
                 val epgId = matches[key] ?: continue
                 val ch = resolved[CustomizeKeys.tailOf(key)]?.singleOrNull() ?: continue
                 if (CustomizeKeys.channel(ch) in byKey) continue // already in the list, already overridden
+                // Left out above for its category (hidden, or sealed): a guide match does not bring it back.
+                if (ch.categoryId != null && (ch.categoryId in hiddenCatIds || ch.categoryId in cust.sealedCategoryIds)) continue
                 val name = cust.itemNames[key] ?: ch.name
                 if (query.isNotBlank() && !name.contains(query, ignoreCase = true)) continue
                 overridden.add(ch.copy(epgChannelId = epgId, name = name))
