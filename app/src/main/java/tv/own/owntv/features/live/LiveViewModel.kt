@@ -1532,10 +1532,10 @@ class LiveViewModel(
         }
     }
 
-    fun clearLiveOnExo() {
+    fun clearLiveOnExo(keepTunerPreview: Boolean = false) {
         // A live tune still in flight would otherwise start over whatever takes mpv now.
         live.cancelTune()
-        live.releaseForArchive()
+        live.releaseForArchive(keepTunerPreview)
     }
 
     /** The most-recently-watched live channel for the active profile (for "resume last channel"). Waits

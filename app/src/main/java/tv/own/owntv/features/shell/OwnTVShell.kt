@@ -665,7 +665,8 @@ fun OwnTVShell(
         liveVm.onFullscreenExited() // no longer full-screen on ExoPlayer → let the preview re-take the engine
         player.stop()
         subtitleController.clear() // leaving the player drops the OpenSubtitles item context
-        if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo()
+        // A satellite channel has just moved to the guide's preview pane (onFullscreenExited): kept.
+        if (selectedSection != MainSection.LIVE_TV) liveVm.clearLiveOnExo(keepTunerPreview = true)
         // Closing back into a guide: it focuses the channel that was playing (zapped-to included).
         epgVm.focusPlayingOnLoad = selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE ||
             (selectedSection == MainSection.LIVE_TV && liveVm.liveView.value == tv.own.owntv.core.settings.SettingsRepository.LiveView.GUIDE)
