@@ -74,19 +74,43 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       # ---- 1. libmpv, exactly as OwnTV_libmpv's build.yaml does it ----
+      # libmpv takes about 25 minutes and only changes when OwnTV_libmpv does: the staged Maven folder
+      # (and its evidence files) is kept per libmpv commit, and the steps below run only without it.
+      - name: libmpv commit
+        id: libmpv-sha
+        run: echo "sha=$(git -C libmpv rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore libmpv built for this commit
+        id: libmpv-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            libmpv/build/staging-maven
+            libmpv-evidence
+          key: libmpv-staging-${{ steps.libmpv-sha.outputs.sha }}-v1
+
+      - name: Use the kept libmpv evidence
+        if: steps.libmpv-cache.outputs.cache-hit == 'true'
+        run: |
+          cp libmpv-evidence/contract.txt libmpv-evidence/staging-files.txt .
+          echo "libmpv reused from the cache for ${{ steps.libmpv-sha.outputs.sha }}"
+
       - name: Symlink SDK for the libmpv build scripts
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv/buildscripts
         run: |
           mkdir sdk
           ln -s ${ANDROID_HOME} ./sdk/android-sdk-linux
 
       - name: Install system dependencies
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
           sudo pip3 install --break-system-packages meson pyelftools
 
       - name: Download libmpv dependencies
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv/buildscripts
         env:
           IN_CI: 1
@@ -100,22 +124,41 @@ jobs:
           exit 1
 
       - name: Apply libmpv patches
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv/buildscripts
         run: ./patch.sh
 
       - name: Build libmpv
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv/buildscripts
         run: ./build.sh
 
       - name: Check the libmpv build contract
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv
         run: python3 tools/inspect_aar.py libmpv/build/outputs/aar/libmpv-release.aar | tee ../contract.txt
 
       - name: Stage libmpv as version "local" in a local Maven folder
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
         working-directory: ./libmpv
         run: |
           ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=local
           find build/staging-maven -type f | sort | tee ../staging-files.txt
+
+      - name: Keep libmpv for the next build of this commit
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p libmpv-evidence
+          cp contract.txt staging-files.txt libmpv-evidence/
+
+      - name: Save libmpv for the next build of this commit
+        if: steps.libmpv-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            libmpv/build/staging-maven
+            libmpv-evidence
+          key: libmpv-staging-${{ steps.libmpv-sha.outputs.sha }}-v1
 
       # ---- 2 + 3. the app, against our Core and our libmpv ----
       - name: Build the app (standard debug)
