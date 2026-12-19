@@ -4,13 +4,11 @@ import android.content.Context
 import android.media.tv.TvView
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -20,19 +18,42 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
- * The TV's own tuner on screen: a [TvView] handed to [engine], which tunes it. The TV input draws the
- * picture on its own video layer; the HUD is drawn over it like any other surface. Leaving the
- * composition releases the input.
+ * The TV's own tuner on screen. There is ONE [TvView] for the app, moved between the guide's preview
+ * pane and the full-screen player: a TvView keeps its session with the TV input while it moves (only
+ * its surface is swapped), so going full screen or back to the pane shows the picture at once instead
+ * of tuning the channel again. The input is let go when no player box holds the view any more.
  */
 @Composable
 fun TunerVideoSurface(engine: TunerEngine, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val tvView = remember(context) { AppKeysTvView(context) }
-    DisposableEffect(engine, tvView) {
-        engine.attach(tvView)
-        onDispose { engine.detach(tvView) }
+    AndroidView(
+        factory = { ctx -> FrameLayout(ctx) },
+        update = { box -> SharedTunerView.claim(box, engine) },
+        onRelease = { box -> SharedTunerView.release(box, engine) },
+        modifier = modifier.background(Color.Black),
+    )
+}
+
+/** The app's one TvView, and which player box shows it. */
+private object SharedTunerView {
+    private var view: AppKeysTvView? = null
+
+    fun claim(box: FrameLayout, engine: TunerEngine) {
+        val tv = view?.takeIf { it.context === box.context } ?: AppKeysTvView(box.context).also { view = it }
+        if (tv.parent !== box) {
+            (tv.parent as? ViewGroup)?.removeView(tv)
+            box.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        engine.attach(tv) // the same view: nothing to do; a new one (a new activity): tunes it
     }
-    AndroidView(factory = { tvView }, modifier = modifier.background(Color.Black))
+
+    fun release(box: FrameLayout, engine: TunerEngine) {
+        val tv = view ?: return
+        if (tv.parent !== box) return // already taken by the next player box
+        box.removeView(tv)
+        // The next box (full screen ↔ pane) claims it in the same frame; only when none does is the
+        // input let go.
+        box.post { if (tv.parent == null) engine.detach(tv) }
+    }
 }
 
 /**
