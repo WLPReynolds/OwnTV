@@ -956,7 +956,16 @@ fun OwnTVShell(
             RemoteShortcutAction.OPEN_MOVIES -> openShortcutSection(MainSection.MOVIES)
             RemoteShortcutAction.OPEN_SERIES -> openShortcutSection(MainSection.SERIES)
             RemoteShortcutAction.OPEN_DOWNLOADS -> openShortcutSection(MainSection.DOWNLOADS)
-            RemoteShortcutAction.OPEN_GUIDE -> openShortcutSection(MainSection.EPG)
+            // In a guide already: back to the time now. Elsewhere: the guide, Satellite's when a
+            // satellite channel is on or Satellite was the section.
+            RemoteShortcutAction.OPEN_GUIDE ->
+                if (playerMode != PlayerMode.FULLSCREEN &&
+                    (selectedSection == MainSection.EPG || selectedSection == MainSection.SATELLITE || selectedSection == MainSection.FAVOURITES)
+                ) {
+                    epgVm.jumpToNow()
+                } else {
+                    openShortcutSection(if (tunerLive || selectedSection == MainSection.SATELLITE) MainSection.SATELLITE else MainSection.EPG)
+                }
             RemoteShortcutAction.OPEN_SEARCH -> openShortcutSection(MainSection.SEARCH)
             RemoteShortcutAction.OPEN_SETTINGS -> openShortcutSection(MainSection.SETTINGS)
             RemoteShortcutAction.OPEN_PROFILE_SWITCHER -> {
@@ -1174,6 +1183,11 @@ fun OwnTVShell(
                         it.action != RemoteShortcutAction.PAGE_TOWARD_LAST &&
                         it.action != RemoteShortcutAction.JUMP_TO_FIRST &&
                         it.action != RemoteShortcutAction.JUMP_TO_LAST
+                }
+                // The remote's TV Guide key, when no shortcut claims it: this app's guide, not the TV's.
+                if (shortcutKey == android.view.KeyEvent.KEYCODE_GUIDE && shellBindings.isEmpty()) {
+                    if (e.type == KeyEventType.KeyUp) dispatchRemoteShortcut(RemoteShortcutAction.OPEN_GUIDE)
+                    return@onKeyEvent true
                 }
                 if (remoteShortcutsEnabled && shellBindings.isNotEmpty()) {
                     when (e.type) {

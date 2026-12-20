@@ -228,6 +228,7 @@ open class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         val code = event.keyCode
         val worthNoting = code == android.view.KeyEvent.KEYCODE_BACK || code == android.view.KeyEvent.KEYCODE_HOME ||
+            code == android.view.KeyEvent.KEYCODE_GUIDE ||
             code in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9
         if (worthNoting && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             tunerNote("key ${android.view.KeyEvent.keyCodeToString(event.keyCode)}")

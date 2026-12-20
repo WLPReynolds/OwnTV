@@ -330,6 +330,14 @@ fun EpgScreen(
     var focusedRow by remember { mutableIntStateOf(0) }
     var gridHasFocus by remember { mutableStateOf(false) }
     var cursorTime by remember { mutableLongStateOf(0L) }
+    // The TV Guide key, pressed in a guide: back to now on the channel you are on.
+    LaunchedEffect(Unit) {
+        vm.nowRequests.collect {
+            val t = System.currentTimeMillis()
+            showTime(t)
+            cursorTime = t
+        }
+    }
     // Row stage (false): ▲ ▼ move between channels, ◀ leaves for the menu. Cell stage (true): ◀ ▶ go
     // through the programmes. Without it, reaching the channel list meant ◀ past every programme.
     var inCellMode by remember { mutableStateOf(false) }
@@ -852,7 +860,9 @@ fun EpgScreen(
                                         onShow = { p -> selected = channel to p },
                                         onStep = { delta ->
                                             val from = stepTarget ?: index
-                                            val to = from + delta
+                                            // CH+ / CH− page by GUIDE_PAGE_ROWS: stop at the first or last row.
+                                            val to = if (delta == 1 || delta == -1) from + delta
+                                            else (from + delta).coerceIn(0, state.channels.lastIndex)
                                             when {
                                                 to < 0 -> false // ▲ from the first row: up to the control line
                                                 to >= state.channels.size -> true
@@ -1170,6 +1180,9 @@ private fun GuideRow(
                         }
                         Key.DirectionUp -> if (down) onStep(-1) else true
                         Key.DirectionDown -> if (down) onStep(+1) else true
+                        // A page of channels at a time: long guides (Satellite) are a long way by ▲ ▼.
+                        Key.ChannelUp -> { if (down) onStep(-GUIDE_PAGE_ROWS); true }
+                        Key.ChannelDown -> { if (down) onStep(GUIDE_PAGE_ROWS); true }
                         else -> false
                     }
                 }
@@ -1242,3 +1255,6 @@ private fun GuideKeyHints(cellMode: Boolean) {
  * either way (one clock read per load).
  */
 private const val GUIDE_TIMING_READOUT = false
+
+/** CH+ / CH− in the guide move this many channels. */
+private const val GUIDE_PAGE_ROWS = 8

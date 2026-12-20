@@ -283,6 +283,13 @@ class EpgViewModel(
     /** The category the guide shows: Satellite has none of its own to pick (All). */
     private fun guideFilter(): tv.own.owntv.core.live.LiveKey? = if (_satellite.value) null else _categoryFilter.value
 
+    private val _nowRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** The remote's TV Guide key pressed in a guide: the screen puts the timeline back on the time now. */
+    val nowRequests: kotlinx.coroutines.flow.SharedFlow<Unit> = _nowRequests
+
+    fun jumpToNow() { _nowRequests.tryEmit(Unit) }
+
     /** Whether "Set number" is offered: the satellite playlist's channels only. */
     fun canSetNumber(channel: ChannelEntity): Boolean = channel.sourceId in tunerSourceIds.value && channel.remoteId != null
 
