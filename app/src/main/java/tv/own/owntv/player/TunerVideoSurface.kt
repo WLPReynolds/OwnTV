@@ -35,6 +35,9 @@ fun TunerVideoSurface(engine: TunerEngine, modifier: Modifier = Modifier) {
 
 /** The app's one TvView, and which player box shows it. */
 private object SharedTunerView {
+    /** How long the view may sit in no player box before the input is let go. */
+    private const val RELEASE_GRACE_MS = 1_500L
+
     private var view: AppKeysTvView? = null
 
     fun claim(box: FrameLayout, engine: TunerEngine) {
@@ -50,9 +53,11 @@ private object SharedTunerView {
         val tv = view ?: return
         if (tv.parent !== box) return // already taken by the next player box
         box.removeView(tv)
-        // The next box (full screen ↔ pane) claims it in the same frame; only when none does is the
-        // input let go.
-        box.post { if (tv.parent == null) engine.detach(tv) }
+        // The next box (full screen ↔ pane) claims it a frame or two later: the two player states
+        // arrive separately, so the old box can go a frame before the new one comes. Letting the input
+        // go at once would tune the channel again; it is let go only when no box has claimed it after
+        // a moment.
+        box.postDelayed({ if (tv.parent == null) engine.detach(tv) }, RELEASE_GRACE_MS)
     }
 }
 
