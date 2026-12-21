@@ -93,7 +93,7 @@ fun TunerDiagnosticsPanel(engine: TunerEngine, modifier: Modifier = Modifier) {
             .padding(10.dp),
     ) {
         lines.forEach { line ->
-            androidx.tv.material3.Text(line, color = Color.White, fontSize = 12.sp, maxLines = 1)
+            androidx.tv.material3.Text(line, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
