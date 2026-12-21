@@ -244,6 +244,8 @@ fun EpgScreen(
     val liveSelected by liveVm.selectedKey.collectAsStateWithLifecycle()
     val playlistMarks by liveVm.playlistMarks.collectAsStateWithLifecycle()
     val livePreviewSetting by liveVm.livePreviewEnabled.collectAsStateWithLifecycle()
+    // Settings → "Channel numbers": off hides the number here too, as in the channel list and player.
+    val showChannelNumbers by liveVm.showChannelNumbers.collectAsStateWithLifecycle()
     val previewChannel by liveVm.previewChannel.collectAsStateWithLifecycle()
     val previewArmed by liveVm.previewArmed.collectAsStateWithLifecycle()
     val guidePreview by vm.guidePreview.collectAsStateWithLifecycle()
@@ -266,6 +268,16 @@ fun EpgScreen(
     val tunerIds by vm.tunerSourceIds.collectAsStateWithLifecycle()
     val tunerPreview by liveVm.previewOnTuner.collectAsStateWithLifecycle()
     val tunerFull by liveVm.liveOnTuner.collectAsStateWithLifecycle()
+    // A switch to another playlist can leave the Guide on a list that playlist does not have (Catch-up,
+    // another playlist's folder). The header then reads "All channels" while the old filter still
+    // empties the grid, so fall back to All, as Live TV does. Checked against the complete rail, never
+    // the placeholder one, where a folder that still exists would look gone.
+    LaunchedEffect(railItems, categoryFilter, liveMode) {
+        val key = categoryFilter ?: return@LaunchedEffect
+        if (liveMode) return@LaunchedEffect
+        val rail = kotlinx.coroutines.withTimeoutOrNull(5_000) { liveVm.completeRail() } ?: return@LaunchedEffect
+        if (rail.none { it.key == key }) vm.placeCategoryFilter(null)
+    }
     LaunchedEffect(Unit) {
         // The opening category, before the first load: Live TV's when the Guide follows it, otherwise
         // the Guide's own — restored against the complete rail so a deleted folder falls back to All.
@@ -652,7 +664,7 @@ fun EpgScreen(
         val videoChannel = if (effectivePreview) previewChannel ?: topChannel else topChannel
         GuideVideo(
             channel = videoChannel,
-            channelLine = videoChannel?.let { listOfNotNull(it.number?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
+            channelLine = videoChannel?.let { listOfNotNull(it.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(it.name).name).joinToString(" · ") },
             nowTitle = videoChannel?.let { ch -> programmeAt(vm.cachedProgrammes(ch), liveNow)?.takeIf { liveNow < it.stopMs }?.title },
             previewEngine = liveVm.previewEngine,
             showVideo = effectivePreview && previewArmed,
@@ -795,7 +807,9 @@ fun EpgScreen(
                     else -> {
                         val gx = fx(48) + labelW
                         // The number column fits the longest channel number (38 = three digits).
-                        val numberWidth = maxOf(38f, (state.channels.maxOfOrNull { it.number?.toString()?.length ?: 0 } ?: 0) * 11f).mpx
+                        // With numbers off the label leaves them out and the name takes the room.
+                        val numberWidth = if (!showChannelNumbers) 0.mpx
+                            else maxOf(38f, (state.channels.maxOfOrNull { it.number?.toString()?.length ?: 0 } ?: 0) * 11f).mpx
                         GuideRuler(
                             windowStart = state.windowStart, windowEnd = state.windowEnd, now = liveNow, scrollPx = readScrollPx,
                             modifier = Modifier.padding(start = gx).width(timelineW).height(40.mpx),
@@ -829,6 +843,7 @@ fun EpgScreen(
                                         satellite = favouritesMode && channel.sourceId in tunerIds,
                                         labelWidth = labelW,
                                         numberWidth = numberWidth,
+                                        showNumber = showChannelNumbers,
                                         windowStart = state.windowStart,
                                         windowEnd = state.windowEnd,
                                         now = liveNow,
@@ -974,7 +989,7 @@ fun EpgScreen(
             title = p.title,
             subtitle = listOf(
                 stringResource(R.string.content_live_time_range_plain, formatTime(p.startMs), formatTime(p.stopMs)),
-                listOfNotNull(ch.number?.toString(), ProviderTags.parse(ch.name).name).joinToString(" "),
+                listOfNotNull(ch.number?.takeIf { showChannelNumbers }?.toString(), ProviderTags.parse(ch.name).name).joinToString(" "),
             ).joinToString(" · "),
             actions = actionsFor(ch, p),
             leadMinutes = leadMinutes,
@@ -986,6 +1001,7 @@ fun EpgScreen(
         ProgrammeDayPage(
             vm = vm,
             channel = ch,
+            showNumber = showChannelNumbers,
             focusStartMs = p.startMs,
             onWatch = { watch(ch) },
             onPlayFromStart = { prog -> playFromStart(ch, prog) },
@@ -1014,6 +1030,7 @@ fun EpgScreen(
             channel = ch,
             isFavorite = ch.id in vm.favoriteChannelIds.collectAsStateWithLifecycle().value,
             epgOffsetValue = vm.currentEpgShift(ch)?.let { liveEpgShiftLabel(it) } ?: stringResource(R.string.content_epg_offset_global_short),
+            showNumber = showChannelNumbers,
             onWatch = { watch(ch) },
             onFavorite = { vm.toggleFavoriteChannel(ch) },
             onHide = { vm.hideChannel(ch) },
@@ -1100,6 +1117,7 @@ private fun GuideRow(
     satellite: Boolean = false,
     labelWidth: androidx.compose.ui.unit.Dp,
     numberWidth: androidx.compose.ui.unit.Dp,
+    showNumber: Boolean,
     windowStart: Long,
     windowEnd: Long,
     now: Long,
@@ -1139,7 +1157,7 @@ private fun GuideRow(
     LaunchedEffect(focused, cursorTime, programmes) { if (focused) onShow(programmeAt(programmes, cursorTime)) }
     val rowSelected = focused && !cellMode
     Row(Modifier.fillMaxWidth().height(GuideGridDefaults.RowHeight), verticalAlignment = Alignment.CenterVertically) {
-        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, modifier = Modifier.width(labelWidth), tuned = tuned, satellite = satellite)
+        GuideChannelLabel(channel, name, dot, selected = selectedRow, numberWidth = numberWidth, showNumber = showNumber, modifier = Modifier.width(labelWidth), tuned = tuned, satellite = satellite)
         Box(
             Modifier
                 .weight(1f)
