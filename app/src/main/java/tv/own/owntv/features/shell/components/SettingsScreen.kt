@@ -295,6 +295,7 @@ fun SettingsScreen(
     val livePreview by settingsVm.livePreviewEnabled.collectAsStateWithLifecycle()
     val livePreviewPanelActive by settingsVm.livePreviewPanelActive.collectAsStateWithLifecycle()
     val previewAudio by settingsVm.livePreviewAudio.collectAsStateWithLifecycle()
+    val verifyMpv by settingsVm.verifyMpvCertificates.collectAsStateWithLifecycle()
     val hdr by settingsVm.preferSdr.collectAsStateWithLifecycle()
     val autoFrameRateFilms by settingsVm.autoFrameRateFilms.collectAsStateWithLifecycle()
     val autoFrameRateLive by settingsVm.autoFrameRateLive.collectAsStateWithLifecycle()
@@ -831,6 +832,13 @@ fun SettingsScreen(
             focus = rowFocus.getValue(SettingsTab.DNS),
             onClick = { open(SettingsTab.DNS) },
         ),
+        RootRow(
+            "verify_mpv_certificates", TileTone.SECONDARY, OwnTVIcon.NETWORK,
+            title = stringResource(R.string.settings_verify_mpv_certificates),
+            chip = stringResource(if (verifyMpv) R.string.common_on else R.string.common_off),
+            chipTone = if (verifyMpv) TileTone.PRIMARY else TileTone.SECONDARY,
+            onClick = { settingsVm.setVerifyMpvCertificates(!verifyMpv) },
+        ),
         // About and the error log live in More. A page of facts and a log are
         // not preferences; both are More rows now, opening the very same dialogs.
     )
@@ -1103,6 +1111,12 @@ fun SettingsScreen(
             SettingsSearchEntry(tv.own.owntv.features.settings.videoRowPath("vp_logging"), stringResource(R.string.settings_detailed_playback_logging), stringResource(R.string.settings_search_keywords_detailed_logging), OwnTVIcon.INFO, TileTone.SECONDARY) { jumpVideo("vp_logging", false) },
             SettingsSearchEntry(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), stringResource(R.string.settings_group_network)), stringResource(R.string.common_proxy), stringResource(R.string.settings_search_keywords_proxy), OwnTVIcon.NETWORK, TileTone.SECONDARY) { open(SettingsTab.NETWORK) },
             SettingsSearchEntry(stringResource(R.string.settings_breadcrumb, stringResource(R.string.settings_group_app), stringResource(R.string.settings_group_network)), stringResource(R.string.settings_dns), stringResource(R.string.settings_search_keywords_dns), OwnTVIcon.DNS, TileTone.SECONDARY) { open(SettingsTab.DNS) },
+            SettingsSearchEntry(
+                stringResource(R.string.settings_group_network), stringResource(R.string.settings_verify_mpv_certificates),
+                stringResource(R.string.settings_verify_mpv_certificates), OwnTVIcon.NETWORK, TileTone.SECONDARY,
+                chip = stringResource(if (verifyMpv) R.string.common_on else R.string.common_off),
+                chipTone = if (verifyMpv) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false,
+            ) { settingsVm.setVerifyMpvCertificates(!verifyMpv) },
             SettingsSearchEntry(stringResource(R.string.settings_group_app), stringResource(R.string.sports_title), stringResource(R.string.sports_leagues), OwnTVIcon.SPORTS, TileTone.PRIMARY) { open(SettingsTab.SPORTS) },
             // Settings inside a sub-screen, by their own names (kept out of line: this function is at the JVM size limit).
             *subScreenSearchEntries { t -> open(t) }.toTypedArray(),
@@ -1191,8 +1205,7 @@ fun SettingsScreen(
     val pageCount = when {
         searching && searchQuery.isBlank() -> ""
         searching -> pluralStringResource(R.plurals.settings_match_count, searchResults.size, searchResults.size)
-        group.video != null -> videoGroupCount(group.video, settingsVm).let { n ->
-            val all = n + if (group == SettingsGroup.WATCHING) 4 + tv.own.owntv.features.settings.PROFILE_WATCHING_ROW_COUNT else 0
+        group.video != null -> videoCardCount(group, settingsVm).let { all ->
             pluralStringResource(R.plurals.settings_setting_count, all, all)
         }
         group == SettingsGroup.PROFILE -> tv.own.owntv.features.settings.profileCount().let { n ->
@@ -2847,3 +2860,9 @@ private fun serviceRowExtras(vm: SettingsViewModel): Map<String, RowExtra> {
         "tab_DNS" to RowExtra(SettingValue.Opens(if (dns.enabled && dnsHost.isNotBlank()) dnsHost else if (dns.enabled) on else off)),
     )
 }
+
+/** Rows a Video player group's page shows right now — its heading count and its card's on More › Settings. */
+@Composable
+internal fun videoCardCount(group: SettingsGroup, vm: tv.own.owntv.features.settings.SettingsViewModel): Int =
+    videoGroupCount(requireNotNull(group.video), vm) +
+        if (group == SettingsGroup.WATCHING) 4 + tv.own.owntv.features.settings.PROFILE_WATCHING_ROW_COUNT else 0
