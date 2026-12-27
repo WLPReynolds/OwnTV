@@ -60,7 +60,7 @@ class InAppToastState {
 fun rememberInAppToast(): InAppToastState = remember { InAppToastState() }
 
 @Composable
-fun InAppToast(state: InAppToastState) {
+fun InAppToast(state: InAppToastState, accent: Boolean = false) {
     val msg = state.message ?: return
     // Re-run the timer every time show() bumps the tick (so repeated identical messages re-trigger).
     LaunchedEffect(state.tick) {
@@ -68,7 +68,10 @@ fun InAppToast(state: InAppToastState) {
         state.clear()
     }
     // A pill at the bottom centre in the logo's amber with ink text: the glass pill it replaced was dark on
-    // the guide's dark background and hard to see from the sofa.
+    // the guide's dark background and hard to see from the sofa. [accent] uses the app's accent instead
+    // (the "Press Back again to exit" toast), with the accent's own text colour.
+    val background = if (accent) tv.own.owntv.ui.theme.stageAccent.accent else colorResource(R.color.slightlygood_icon_bg)
+    val ink = if (accent) tv.own.owntv.ui.theme.stageAccent.onAccent else ToastInk
     Box(
         modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter).padding(bottom = 90.mpx),
         contentAlignment = Alignment.Center,
@@ -77,10 +80,10 @@ fun InAppToast(state: InAppToastState) {
             msg,
             modifier = Modifier
                 .shadow(12.mpx, RoundedCornerShape(30.mpx))
-                .background(colorResource(R.color.slightlygood_icon_bg), RoundedCornerShape(30.mpx))
+                .background(background, RoundedCornerShape(30.mpx))
                 .padding(horizontal = 30.mpx, vertical = 16.mpx),
             style = tv.own.owntv.ui.theme.stageText(19, 700),
-            color = ToastInk,
+            color = ink,
         )
     }
 }
