@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -537,6 +538,17 @@ fun EpgScreen(
         // The Guide's visible list travels with the channel: it is the zap context, as it is for a row
         // in Live TV (see LiveViewModel.watchFromGuide).
         onPlayChannel(ch, channelsNow, categoryKey ?: LiveKey.All)
+    }
+    // Hold Back (as in TiviMate): the channel playing in the preview, the one with the ▶ marker, goes
+    // full screen, wherever the highlight is. Its row in this list carries the zap context.
+    val latestWatch by rememberUpdatedState(watch)
+    val latestPane by rememberUpdatedState(paneChannel)
+    val latestChannels by rememberUpdatedState(channelsNow)
+    LaunchedEffect(Unit) {
+        vm.watchPaneRequests.collect {
+            val pane = latestPane ?: return@collect
+            latestWatch(latestChannels.firstOrNull { it.id == pane.id } ?: pane)
+        }
     }
     val playFromStart: (ChannelEntity, EpgProgrammeEntity) -> Unit = { ch, p ->
         when (catchupPlayer) {
