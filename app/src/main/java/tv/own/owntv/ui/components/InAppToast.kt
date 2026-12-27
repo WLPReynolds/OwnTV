@@ -17,8 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
-import tv.own.owntv.R
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -60,18 +58,17 @@ class InAppToastState {
 fun rememberInAppToast(): InAppToastState = remember { InAppToastState() }
 
 @Composable
-fun InAppToast(state: InAppToastState, accent: Boolean = false) {
+fun InAppToast(state: InAppToastState) {
     val msg = state.message ?: return
     // Re-run the timer every time show() bumps the tick (so repeated identical messages re-trigger).
     LaunchedEffect(state.tick) {
         delay(state.durationMs)
         state.clear()
     }
-    // A pill at the bottom centre in the logo's amber with ink text: the glass pill it replaced was dark on
-    // the guide's dark background and hard to see from the sofa. [accent] uses the app's accent instead
-    // (the "Press Back again to exit" toast), with the accent's own text colour.
-    val background = if (accent) tv.own.owntv.ui.theme.stageAccent.accent else colorResource(R.color.slightlygood_icon_bg)
-    val ink = if (accent) tv.own.owntv.ui.theme.stageAccent.onAccent else ToastInk
+    // A pill at the bottom centre in the app's accent with the accent's own text colour: the glass pill it
+    // replaced was dark on the guide's dark background and hard to see from the sofa.
+    val background = tv.own.owntv.ui.theme.stageAccent.accent
+    val ink = tv.own.owntv.ui.theme.stageAccent.onAccent
     Box(
         modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter).padding(bottom = 90.mpx),
         contentAlignment = Alignment.Center,
@@ -87,6 +84,3 @@ fun InAppToast(state: InAppToastState, accent: Boolean = false) {
         )
     }
 }
-
-/** The logo's near-black ink, for text on the amber toast. */
-private val ToastInk = androidx.compose.ui.graphics.Color(0xFF14110C)

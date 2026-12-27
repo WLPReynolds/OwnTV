@@ -2389,7 +2389,7 @@ fun OwnTVShell(
         }
     }
     tv.own.owntv.ui.components.InAppToast(epgMatchToast)
-    tv.own.owntv.ui.components.InAppToast(exitToast, accent = true)
+    tv.own.owntv.ui.components.InAppToast(exitToast)
 
     // The shell's own notices — subtitle loads, a refused recording, the remote's Favorite and Record
     // keys, a film or catch-up that could not be opened — on this layer, which is on screen everywhere,
