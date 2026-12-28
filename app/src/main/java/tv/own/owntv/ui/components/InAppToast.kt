@@ -17,8 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
-import tv.own.owntv.R
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
@@ -67,8 +65,10 @@ fun InAppToast(state: InAppToastState) {
         delay(state.durationMs)
         state.clear()
     }
-    // A pill at the bottom centre in the logo's amber with ink text: the glass pill it replaced was dark on
-    // the guide's dark background and hard to see from the sofa.
+    // A pill at the bottom centre in the app's accent with the accent's own text colour: the glass pill it
+    // replaced was dark on the guide's dark background and hard to see from the sofa.
+    val background = tv.own.owntv.ui.theme.stageAccent.accent
+    val ink = tv.own.owntv.ui.theme.stageAccent.onAccent
     Box(
         modifier = Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter).padding(bottom = 90.mpx),
         contentAlignment = Alignment.Center,
@@ -77,13 +77,10 @@ fun InAppToast(state: InAppToastState) {
             msg,
             modifier = Modifier
                 .shadow(12.mpx, RoundedCornerShape(30.mpx))
-                .background(colorResource(R.color.slightlygood_icon_bg), RoundedCornerShape(30.mpx))
+                .background(background, RoundedCornerShape(30.mpx))
                 .padding(horizontal = 30.mpx, vertical = 16.mpx),
             style = tv.own.owntv.ui.theme.stageText(19, 700),
-            color = ToastInk,
+            color = ink,
         )
     }
 }
-
-/** The logo's near-black ink, for text on the amber toast. */
-private val ToastInk = androidx.compose.ui.graphics.Color(0xFF14110C)

@@ -1133,7 +1133,11 @@ fun OwnTVShell(
     var shortcutKeyCode by remember { mutableIntStateOf(android.view.KeyEvent.KEYCODE_UNKNOWN) }
     var shortcutLongFired by remember { mutableStateOf(false) }
     var shortcutHoldJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val longPressBackArmed = playerMode == PlayerMode.MINI && !showExit && !showAvatarPicker && !showPlaylistPicker
+    // Held Back: with the mini player, focus to it and back; in a guide (TV Guide, Favourites,
+    // Satellite), the channel playing in its preview goes full screen.
+    val guideHoldBack = playerMode == PlayerMode.NONE &&
+        (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE)
+    val longPressBackArmed = (playerMode == PlayerMode.MINI || guideHoldBack) && !showExit && !showAvatarPicker && !showPlaylistPicker
     // Media keys (the third way in) act on the docked window wherever focus is — but only if nothing nearer
     // claimed them first, which is why this is a bubbling handler: a focused browse list still gets its
     // CH+/CH− paging, and the full-screen HUD still owns zapping.
@@ -1164,7 +1168,7 @@ fun OwnTVShell(
                             backHoldJob = scope.launch {
                                 kotlinx.coroutines.delay(600)
                                 backLongFired = true
-                                toggleNowPlayingFocus()
+                                if (guideHoldBack) epgVm.requestWatchPane() else toggleNowPlayingFocus()
                             }
                         }
                         false
