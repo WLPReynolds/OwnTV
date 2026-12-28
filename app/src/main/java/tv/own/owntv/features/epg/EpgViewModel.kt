@@ -290,6 +290,13 @@ class EpgViewModel(
 
     fun jumpToNow() { _nowRequests.tryEmit(Unit) }
 
+    private val _watchPaneRequests = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** A long press of Back in a guide: the channel in the preview (the ▶ marker) goes full screen. */
+    val watchPaneRequests: kotlinx.coroutines.flow.SharedFlow<Unit> = _watchPaneRequests
+
+    fun requestWatchPane() { _watchPaneRequests.tryEmit(Unit) }
+
     /** Whether "Set number" is offered: the satellite playlist's channels only. */
     fun canSetNumber(channel: ChannelEntity): Boolean = channel.sourceId in tunerSourceIds.value && channel.remoteId != null
 

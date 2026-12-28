@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -538,6 +539,17 @@ fun EpgScreen(
         // in Live TV (see LiveViewModel.watchFromGuide).
         onPlayChannel(ch, channelsNow, categoryKey ?: LiveKey.All)
     }
+    // Hold Back (as in TiviMate): the channel playing in the preview, the one with the ▶ marker, goes
+    // full screen, wherever the highlight is. Its row in this list carries the zap context.
+    val latestWatch by rememberUpdatedState(watch)
+    val latestPane by rememberUpdatedState(paneChannel)
+    val latestChannels by rememberUpdatedState(channelsNow)
+    LaunchedEffect(Unit) {
+        vm.watchPaneRequests.collect {
+            val pane = latestPane ?: return@collect
+            latestWatch(latestChannels.firstOrNull { it.id == pane.id } ?: pane)
+        }
+    }
     val playFromStart: (ChannelEntity, EpgProgrammeEntity) -> Unit = { ch, p ->
         when (catchupPlayer) {
             SettingsRepository.CatchupPlayer.ASK -> askPlayerFor = ch to p
@@ -876,11 +888,18 @@ fun EpgScreen(
                                         onStep = { delta ->
                                             val from = stepTarget ?: index
                                             // CH+ / CH− page by GUIDE_PAGE_ROWS: stop at the first or last row.
-                                            val to = if (delta == 1 || delta == -1) from + delta
-                                            else (from + delta).coerceIn(0, state.channels.lastIndex)
+                                            val to = when (delta) {
+                                                1, -1 -> from + delta
+                                                GUIDE_DOWN_OR_WRAP -> from + 1
+                                                else -> (from + delta).coerceIn(0, state.channels.lastIndex)
+                                            }
                                             when {
                                                 to < 0 -> false // ▲ from the first row: up to the control line
-                                                to >= state.channels.size -> true
+                                                // A fresh ▼ on the last row wraps round to the first; a held ▼ stops there.
+                                                to >= state.channels.size -> {
+                                                    if (delta == GUIDE_DOWN_OR_WRAP && state.channels.size > 1) stepTo(0)
+                                                    true
+                                                }
                                                 else -> { stepTo(to); true }
                                             }
                                         },
@@ -1197,7 +1216,8 @@ private fun GuideRow(
                             true
                         }
                         Key.DirectionUp -> if (down) onStep(-1) else true
-                        Key.DirectionDown -> if (down) onStep(+1) else true
+                        Key.DirectionDown ->
+                            if (down) onStep(if (e.nativeKeyEvent.repeatCount == 0) GUIDE_DOWN_OR_WRAP else +1) else true
                         // A page of channels at a time: long guides (Satellite) are a long way by ▲ ▼.
                         Key.ChannelUp -> { if (down) onStep(-GUIDE_PAGE_ROWS); true }
                         Key.ChannelDown -> { if (down) onStep(GUIDE_PAGE_ROWS); true }
@@ -1276,3 +1296,6 @@ private const val GUIDE_TIMING_READOUT = false
 
 /** CH+ / CH− in the guide move this many channels. */
 private const val GUIDE_PAGE_ROWS = 8
+
+/** The step a fresh ▼ press asks for: one row down, or back to the first row from the last. */
+private const val GUIDE_DOWN_OR_WRAP = Int.MAX_VALUE
