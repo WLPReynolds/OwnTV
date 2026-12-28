@@ -124,6 +124,12 @@ private fun programmeAt(progs: List<EpgProgrammeEntity>?, time: Long): EpgProgra
 /** Across a gap the cursor moves by half an hour, rather than leaping hours to the next programme. */
 private const val GAP_STEP_MS = 30L * 60 * 1000
 
+/** Where the time now sits across the timeline: a third of the way, so more of what is coming shows. */
+private const val NOW_SHARE = 1f / 3f
+
+/** A guide browsed away from now goes back to it after this long without a key press. */
+private const val FOLLOW_IDLE_MS = 60_000L
+
 /** How long a catch-up row stays on screen before its past days are asked for. */
 private const val ARCHIVE_ROW_VISIBLE_MS = 600L
 
@@ -328,13 +334,31 @@ fun EpgScreen(
     fun pxAt(t: Long): Float = (t - state.windowStart) / 60_000f * ppm
     fun maxScroll(): Int = (pxAt(state.windowEnd) - timelinePx).toInt().coerceAtLeast(0)
     fun timeAt(px: Float): Long = state.windowStart + (px / ppm * 60_000f).toLong()
-    // A time is shown 3/8 of the way across, as the guide always had it: the programme on now keeps room
-    // on both sides and its title is never cut.
+    // A time is shown NOW_SHARE of the way across: the programme on now keeps some room on its left.
     fun showTime(t: Long) {
-        scrollPx = (pxAt(t) - timelinePx * 3f / 8f).toInt().coerceIn(0, maxScroll())
+        scrollPx = (pxAt(t) - timelinePx * NOW_SHARE).roundToInt().coerceIn(0, maxScroll())
     }
-    LaunchedEffect(state.windowStart, timelinePx, state.channels.isNotEmpty()) {
-        if (timelinePx > 0 && state.channels.isNotEmpty()) showTime(System.currentTimeMillis())
+    // While following, the now-line stays put and the grid slides under it. Going through the programmes
+    // or picking a day stops that; Now, or a minute without a key press, starts it again.
+    var followNow by remember { mutableStateOf(true) }
+    // The last key press. A plain holder, not state: a press must not recompose the guide.
+    val lastKeyAt = remember { longArrayOf(android.os.SystemClock.elapsedRealtime()) }
+    fun pauseFollow() {
+        lastKeyAt[0] = android.os.SystemClock.elapsedRealtime()
+        followNow = false
+    }
+    // The window the scroll position was last worked out for: when it moves (every half hour, or with
+    // another category) a guide that is being browsed keeps the time it was showing.
+    val scrolledWindow = remember { longArrayOf(0L) }
+    LaunchedEffect(state.windowStart, timelinePx, state.channels.isNotEmpty(), liveNow, followNow) {
+        if (timelinePx <= 0 || state.channels.isEmpty()) return@LaunchedEffect
+        val was = scrolledWindow[0]
+        scrolledWindow[0] = state.windowStart
+        when {
+            // liveNow, as the line is drawn from it: the two must agree or the line would jitter.
+            followNow || was == 0L -> showTime(liveNow)
+            was != state.windowStart -> scrollPx = (scrollPx + pxAt(was)).roundToInt().coerceIn(0, maxScroll())
+        }
     }
 
     // --- Rows, focus and the cursor ------------------------------------------------------------------
@@ -343,14 +367,16 @@ fun EpgScreen(
     var focusedRow by remember { mutableIntStateOf(0) }
     var gridHasFocus by remember { mutableStateOf(false) }
     var cursorTime by remember { mutableLongStateOf(0L) }
-    // The TV Guide key, pressed in a guide: back to now on the channel you are on.
-    LaunchedEffect(Unit) {
-        vm.nowRequests.collect {
-            val t = System.currentTimeMillis()
-            showTime(t)
-            cursorTime = t
-        }
+    fun returnToNow() {
+        val t = System.currentTimeMillis()
+        followNow = true
+        showTime(t)
+        cursorTime = t
     }
+    // While following, the cursor keeps to now too, so the block on top shows what is on, not what was.
+    LaunchedEffect(liveNow) { if (followNow && cursorTime > 0L) cursorTime = System.currentTimeMillis() }
+    // The TV Guide key, pressed in a guide: back to now on the channel you are on.
+    LaunchedEffect(Unit) { vm.nowRequests.collect { returnToNow() } }
     // Row stage (false): ▲ ▼ move between channels, ◀ leaves for the menu. Cell stage (true): ◀ ▶ go
     // through the programmes. Without it, reaching the channel list meant ◀ past every programme.
     var inCellMode by remember { mutableStateOf(false) }
@@ -463,6 +489,7 @@ fun EpgScreen(
         // Nothing to focus in an empty grid: drop the mark rather than carry it into the next mount,
         // where it would open a category for a channel this screen never showed.
         if (state.channels.isEmpty()) {
+            if (vm.focusPlayingOnLoad) vm.keepOpeningCategory = false
             vm.focusPlayingOnLoad = false
             return@LaunchedEffect
         }
@@ -471,7 +498,7 @@ fun EpgScreen(
         // Favourites is a fixed list: it is never swapped for the channel's own category. A channel just
         // made a favourite (from the player's bar) is in it once the favourites reload lands; one that is
         // not a favourite is simply not there, and the old target is used.
-        if (playing != null && playingIdx < 0 && categoryOpenedFor != playing.id && !favouritesMode) {
+        if (playing != null && playingIdx < 0 && categoryOpenedFor != playing.id && !favouritesMode && !vm.keepOpeningCategory) {
             categoryOpenedFor = playing.id
             val key = liveVm.railKeyOf(playing)
             if (key != (categoryKey ?: LiveKey.All)) {
@@ -479,6 +506,8 @@ fun EpgScreen(
                 return@LaunchedEffect // runs again when that category has loaded
             }
         }
+        // Only a return from the player uses the mark up, not the focus given while it is still on top.
+        if (vm.focusPlayingOnLoad) vm.keepOpeningCategory = false
         vm.focusPlayingOnLoad = false
         categoryOpenedFor = null
         val idx = if (playing != null && playingIdx >= 0) {
@@ -524,6 +553,19 @@ fun EpgScreen(
         hadOverlay = false
         delay(60)
         (returnTo ?: { focusGrid() }).invoke()
+    }
+    // Browsed away from now and then left alone: back to following it. Not while a menu, the category
+    // list or the search is open; closing one starts the minute again.
+    val followHeld = anyOverlay || sheetOpen || searchOpen
+    LaunchedEffect(followNow, followHeld) {
+        if (followNow || followHeld) return@LaunchedEffect
+        lastKeyAt[0] = android.os.SystemClock.elapsedRealtime()
+        while (true) {
+            val left = lastKeyAt[0] + FOLLOW_IDLE_MS - android.os.SystemClock.elapsedRealtime()
+            if (left <= 0L) break
+            delay(left)
+        }
+        returnToNow()
     }
     // Leaving the grid (not for one of its own menus) goes back to the row stage.
     LaunchedEffect(gridHasFocus, anyOverlay) { if (!gridHasFocus && !anyOverlay) inCellMode = false }
@@ -618,8 +660,14 @@ fun EpgScreen(
 
     DisposableEffect(onGridHook) {
         onGridHook?.invoke {
+            // The row last focused; when that one is scrolled away, the first row wholly on screen.
+            fun focusRow(i: Int) = runCatching { rowFocus(i).requestFocus() }.getOrDefault(false)
+            val info = rowListState.layoutInfo
+            val shown = info.visibleItemsInfo.filter { it.index < state.channels.size }
+            val last = focusedRow.coerceIn(0, (state.channels.size - 1).coerceAtLeast(0))
+            val first = shown.firstOrNull { it.offset >= info.viewportStartOffset } ?: shown.firstOrNull()
             state.channels.isNotEmpty() &&
-                runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false)
+                ((shown.any { it.index == last } && focusRow(last)) || (first != null && focusRow(first.index)))
         }
         onDispose { onGridHook?.invoke(null) }
     }
@@ -703,7 +751,7 @@ fun EpgScreen(
         }
 
         // The control line (452): one row with every guide header button.
-        val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
+        val viewDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * NOW_SHARE)) } }
         Row(
             Modifier.padding(start = fx(68), end = fx(64), top = 48.mpx).fillMaxWidth().height(48.mpx)
                 // Up from the top line reaches the playlist pill (top right), as it does from Home's top row.
@@ -731,7 +779,7 @@ fun EpgScreen(
                 onClick = { returnTo = { runCatching { dayTool.requestFocus() } }; dayOpen = true },
                 modifier = Modifier.focusRequester(dayTool),
             )
-            StageTool(text = stringResource(R.string.content_epg_now_short), icon = OwnTVIcon.NOW, onClick = { showTime(System.currentTimeMillis()); cursorTime = System.currentTimeMillis() })
+            StageTool(text = stringResource(R.string.content_epg_now_short), icon = OwnTVIcon.NOW, onClick = { returnToNow() })
             // Favourites is one fixed list in its own order: no category or order to pick. Satellite
             // shows all its channels (its categories are TV, Radio and the hidden Other services).
             if (!favouritesMode && !satelliteMode) {
@@ -833,6 +881,7 @@ fun EpgScreen(
                                     .padding(start = fx(48), end = fx(64), top = 48.mpx)
                                     .fillMaxSize()
                                     .onFocusChanged { gridHasFocus = it.hasFocus }
+                                    .onPreviewKeyEvent { lastKeyAt[0] = android.os.SystemClock.elapsedRealtime(); false }
                                     .focusProperties { onEnter = { runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() } } }
                                     .focusGroup(),
                                 verticalArrangement = Arrangement.spacedBy(GuideGridDefaults.RowGap),
@@ -872,6 +921,7 @@ fun EpgScreen(
                                             { sheetFromGrid = true; sheetOpen = true }
                                         },
                                         onEnterCell = {
+                                            pauseFollow()
                                             cursorTime = System.currentTimeMillis()
                                             inCellMode = true
                                             if (okPreviews(channel)) liveVm.onChannelFocused(channel)
@@ -883,7 +933,7 @@ fun EpgScreen(
                                             if (cursorTime !in state.windowStart until state.windowEnd) cursorTime = System.currentTimeMillis()
                                             if (!effectivePreview || !previewOnOk) liveVm.onChannelFocused(channel)
                                         },
-                                        onCursor = { cursorTime = it },
+                                        onCursor = { pauseFollow(); cursorTime = it },
                                         onShow = { p -> selected = channel to p },
                                         onStep = { delta ->
                                             val from = stepTarget ?: index
@@ -1069,12 +1119,13 @@ fun EpgScreen(
         val days = remember(state.windowStart, state.windowEnd) {
             generateSequence(localMidnight(state.windowStart)) { localMidnight(it + 36L * 60 * 60 * 1000) }.takeWhile { it < state.windowEnd }.toList()
         }
-        val currentDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * 3f / 8f)) } }
+        val currentDay by remember { derivedStateOf { localMidnight(timeAt(scrollPx + timelinePx * NOW_SHARE)) } }
         GuideDayMenu(
             days = days,
             currentDay = currentDay,
             onPick = { day ->
                 val now = System.currentTimeMillis()
+                pauseFollow()
                 showTime(day + (now - localMidnight(now)))
             },
             onDismiss = { dayOpen = false },

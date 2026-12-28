@@ -706,6 +706,12 @@ class EpgViewModel(
         _query.value = q
     }
 
+    /**
+     * Startup put the remembered category under the full-screen last channel: the first return from the
+     * player stays on it, even when it does not hold that channel, instead of opening the channel's own.
+     */
+    var keepOpeningCategory: Boolean = false
+
     /** The channel last tuned from the guide — the screen refocuses its row after fullscreen exits. */
     var lastTunedChannelId: Long? = null
         private set

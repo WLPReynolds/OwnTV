@@ -112,9 +112,19 @@ internal fun startupLabel(mode: tv.own.owntv.core.settings.StartupMode): String 
 
 @Composable
 internal fun StartupDialogHost(settingsVm: SettingsViewModel, startupMode: tv.own.owntv.core.settings.StartupMode, onClose: () -> Unit, onPickChannel: () -> Unit) {
+    // The two that open the Live TV section are left out while it is hidden from the menu, unless one of
+    // them is the choice in use. The menu only honours hidden sections in its static mode.
+    val menuMode by settingsVm.navMenuMode.collectAsStateWithLifecycle()
+    val hidden by settingsVm.navMenuHidden.collectAsStateWithLifecycle()
+    val liveHidden = menuMode == tv.own.owntv.core.settings.SettingsRepository.NavMenuMode.STATIC &&
+        tv.own.owntv.core.nav.MainSection.LIVE_TV in hidden
+    val offered = tv.own.owntv.core.settings.StartupMode.entries.filter {
+        !liveHidden || it == startupMode ||
+            (it != tv.own.owntv.core.settings.StartupMode.LAST_CHANNEL_LIVE && it != tv.own.owntv.core.settings.StartupMode.FAVORITES)
+    }
     tv.own.owntv.features.settings.PickerDialog(
         title = stringResource(R.string.settings_app_startup_dialog),
-        options = tv.own.owntv.core.settings.StartupMode.entries.map { it.name to startupLabel(it) },
+        options = offered.map { it.name to startupLabel(it) },
         selected = startupMode.name,
         onSelect = {
             val mode = tv.own.owntv.core.settings.StartupMode.valueOf(it)
