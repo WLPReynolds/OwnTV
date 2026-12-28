@@ -489,6 +489,7 @@ fun EpgScreen(
         // Nothing to focus in an empty grid: drop the mark rather than carry it into the next mount,
         // where it would open a category for a channel this screen never showed.
         if (state.channels.isEmpty()) {
+            if (vm.focusPlayingOnLoad) vm.keepOpeningCategory = false
             vm.focusPlayingOnLoad = false
             return@LaunchedEffect
         }
@@ -497,7 +498,7 @@ fun EpgScreen(
         // Favourites is a fixed list: it is never swapped for the channel's own category. A channel just
         // made a favourite (from the player's bar) is in it once the favourites reload lands; one that is
         // not a favourite is simply not there, and the old target is used.
-        if (playing != null && playingIdx < 0 && categoryOpenedFor != playing.id && !favouritesMode) {
+        if (playing != null && playingIdx < 0 && categoryOpenedFor != playing.id && !favouritesMode && !vm.keepOpeningCategory) {
             categoryOpenedFor = playing.id
             val key = liveVm.railKeyOf(playing)
             if (key != (categoryKey ?: LiveKey.All)) {
@@ -505,6 +506,8 @@ fun EpgScreen(
                 return@LaunchedEffect // runs again when that category has loaded
             }
         }
+        // Only a return from the player uses the mark up, not the focus given while it is still on top.
+        if (vm.focusPlayingOnLoad) vm.keepOpeningCategory = false
         vm.focusPlayingOnLoad = false
         categoryOpenedFor = null
         val idx = if (playing != null && playingIdx >= 0) {
@@ -657,8 +660,14 @@ fun EpgScreen(
 
     DisposableEffect(onGridHook) {
         onGridHook?.invoke {
+            // The row last focused; when that one is scrolled away, the first row wholly on screen.
+            fun focusRow(i: Int) = runCatching { rowFocus(i).requestFocus() }.getOrDefault(false)
+            val info = rowListState.layoutInfo
+            val shown = info.visibleItemsInfo.filter { it.index < state.channels.size }
+            val last = focusedRow.coerceIn(0, (state.channels.size - 1).coerceAtLeast(0))
+            val first = shown.firstOrNull { it.offset >= info.viewportStartOffset } ?: shown.firstOrNull()
             state.channels.isNotEmpty() &&
-                runCatching { rowFocus(focusedRow.coerceIn(0, state.channels.size - 1)).requestFocus() }.getOrDefault(false)
+                ((shown.any { it.index == last } && focusRow(last)) || (first != null && focusRow(first.index)))
         }
         onDispose { onGridHook?.invoke(null) }
     }

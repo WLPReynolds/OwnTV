@@ -502,10 +502,14 @@ fun OwnTVShell(
             tv.own.owntv.core.settings.StartupMode.LAST_CHANNEL -> {
                 val ch = liveVm.lastWatchedLiveChannel()
                 if (ch != null && playerMode == PlayerMode.NONE) {
-                    // The TV Guide goes underneath, on this channel's category, so Back from the
-                    // full-screen channel lands there rather than on Home. Nothing plays in it:
-                    // the full-screen player starts below.
-                    epgVm.placeCategoryFilter(liveVm.railKeyOf(ch))
+                    // The TV Guide goes underneath, on the category it was left on (this channel's own
+                    // when there is none), so Back from the full-screen channel lands there rather than
+                    // on Home. Nothing plays in it: the full-screen player starts below, so the wait for
+                    // the category list is kept short.
+                    val placed = kotlinx.coroutines.withTimeoutOrNull(2_000) {
+                        epgVm.placeOpeningCategory({ liveVm.guideOpeningKey() }, { liveVm.completeRail() })
+                    } ?: false
+                    if (placed) epgVm.keepOpeningCategory = true else epgVm.placeCategoryFilter(liveVm.railKeyOf(ch))
                     epgVm.noteChannelTuned(ch)
                     restoreFocus = true
                     // A satellite channel goes back to Satellite, the guide it lives in.
