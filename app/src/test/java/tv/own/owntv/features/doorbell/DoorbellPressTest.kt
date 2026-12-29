@@ -80,13 +80,52 @@ class DoorbellPressTest {
     }
 
     @Test
-    fun `an address is completed with http and Home Assistant's port`() {
-        assertEquals("http://192.168.1.20:8123", haAddress("192.168.1.20"))
-        assertEquals("http://homeassistant.local:8123", haAddress(" http://homeassistant.local/ "))
-        assertEquals("http://192.168.1.20:9000", haAddress("192.168.1.20:9000"))
-        assertEquals("http://192.168.1.20", haAddress("http://192.168.1.20:80"))
-        assertEquals("https://home.example", haAddress("https://home.example/lovelace/0"))
-        assertNull(haAddress("  "))
-        assertNull(haAddress("not an address"))
+    fun `an address without a port is tried as typed and on Home Assistant's port`() {
+        assertEquals(listOf("http://192.168.1.20:8123", "http://192.168.1.20"), haAddresses("192.168.1.20"))
+        assertEquals(listOf("http://192.168.1.20", "http://192.168.1.20:8123"), haAddresses("http://192.168.1.20"))
+        assertEquals(listOf("http://homeassistant.local", "http://homeassistant.local:8123"), haAddresses(" http://homeassistant.local/ "))
+        assertEquals(listOf("https://home.example", "https://home.example:8123"), haAddresses("https://home.example/lovelace/0"))
+        assertEquals(listOf("http://192.168.1.20:9000"), haAddresses("192.168.1.20:9000"))
+        assertEquals(listOf("http://192.168.1.20"), haAddresses("http://192.168.1.20:80"))
+        assertEquals(emptyList<String>(), haAddresses("  "))
+        assertEquals(emptyList<String>(), haAddresses("not an address"))
+    }
+
+    @Test
+    fun `sign-in moves on when the first address is not Home Assistant, and sends the password to the real one only`() {
+        val other = FakeWeb { 404 to "" }
+        // Answers the sign-in request, then turns the password down.
+        val home = FakeWeb { path -> 200 to if (path.endsWith("/login_flow")) """{"flow_id":"f1"}""" else """{"type":"form","errors":{"base":"invalid_auth"}}""" }
+        try {
+            val failure = runCatching {
+                kotlinx.coroutines.runBlocking { HomeAssistantClient().signIn(listOf(other.address, home.address), "tv", "secret", "app") }
+            }.exceptionOrNull()
+            assertTrue("$failure", failure is HaFailure.Refused)
+            assertEquals(1, other.bodies.size)
+            assertTrue(other.bodies.none { "secret" in it })
+            assertEquals(2, home.bodies.size)
+            assertTrue("secret" in home.bodies.last())
+        } finally {
+            other.close()
+            home.close()
+        }
+    }
+
+    /** A web server on this machine that answers each path with a status and a body, and keeps what it was sent. */
+    private class FakeWeb(answer: (path: String) -> Pair<Int, String>) {
+        val bodies = java.util.concurrent.CopyOnWriteArrayList<String>()
+        private val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { exchange ->
+                bodies += exchange.requestBody.readBytes().decodeToString()
+                val (code, text) = answer(exchange.requestURI.path)
+                val bytes = text.toByteArray()
+                exchange.sendResponseHeaders(code, if (bytes.isEmpty()) -1 else bytes.size.toLong())
+                if (bytes.isNotEmpty()) exchange.responseBody.write(bytes)
+                exchange.close()
+            }
+            start()
+        }
+        val address = "http://127.0.0.1:${server.address.port}"
+        fun close() = server.stop(0)
     }
 }

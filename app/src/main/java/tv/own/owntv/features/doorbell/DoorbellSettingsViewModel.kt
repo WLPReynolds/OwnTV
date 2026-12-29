@@ -37,13 +37,13 @@ class DoorbellSettingsViewModel(
     fun clearProblem() { _page.value = _page.value.copy(problem = null) }
 
     fun signIn(typedAddress: String, user: String, password: String, clientName: String, onDone: () -> Unit) {
-        val address = haAddress(typedAddress)
-        if (address == null) {
+        val addresses = haAddresses(typedAddress)
+        if (addresses.isEmpty()) {
             _page.value = _page.value.copy(problem = DoorbellProblem.BAD_ADDRESS)
             return
         }
         work {
-            val session = client.signIn(address, user.trim(), password, clientName)
+            val session = client.signIn(addresses, user.trim(), password, clientName)
             store.update { it.copy(session = session, doorbellId = "", doorbellName = "", cameraId = "", cameraName = "") }
             onDone()
             readLists(session)

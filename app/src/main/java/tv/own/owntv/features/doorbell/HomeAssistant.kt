@@ -48,16 +48,24 @@ sealed class HaFailure(message: String) : Exception(message) {
     class Command(val code: String) : HaFailure("command: $code")
 }
 
-/** What the user typed, as `scheme://host:port`: http and Home Assistant's port 8123 when left out. Null if unusable. */
-internal fun haAddress(typed: String): String? {
+/**
+ * The addresses that what the user typed can mean, as `scheme://host:port`, in the order to try them. With the
+ * port left out, Home Assistant may be on its own port 8123 or on the web's usual one: a full address, as copied
+ * from a browser, is tried as it stands first; a bare name or number, on 8123 first. Empty if unusable.
+ */
+internal fun haAddresses(typed: String): List<String> {
     val text = typed.trim().trimEnd('/')
-    if (text.isEmpty()) return null
+    if (text.isEmpty()) return emptyList()
     val hasScheme = text.contains("://")
-    val url = (if (hasScheme) text else "http://$text").toHttpUrlOrNull() ?: return null
+    val url = (if (hasScheme) text else "http://$text").toHttpUrlOrNull() ?: return emptyList()
     val authority = text.substringAfter("://").substringBefore('/')
     val hasPort = authority.substringAfterLast(']').contains(':')
-    val port = if (hasPort || url.isHttps) url.port else HA_PORT
-    return okhttp3.HttpUrl.Builder().scheme(url.scheme).host(url.host).port(port).build().toString().trimEnd('/')
+    val ports = when {
+        hasPort -> listOf(url.port)
+        hasScheme -> listOf(url.port, HA_PORT)
+        else -> listOf(HA_PORT, url.port)
+    }
+    return ports.map { okhttp3.HttpUrl.Builder().scheme(url.scheme).host(url.host).port(it).build().toString().trimEnd('/') }
 }
 
 private const val HA_PORT = 8123
@@ -82,16 +90,36 @@ class HomeAssistantClient(
     /**
      * Signs in with a Home Assistant user name and password and returns a long-lived token of its own,
      * listed in that user's profile as [clientName], where it can be removed. The password is used once
-     * and not kept, and the short sign-in it opened is ended.
+     * and not kept, and the short sign-in it opened is ended. Of [addresses], the first where Home Assistant
+     * answers is used; the password goes to that one only.
      */
-    suspend fun signIn(address: String, user: String, password: String, clientName: String): HaSession {
-        val clientId = "$address/"
-        val flow = postJson(
-            "$address/auth/login_flow",
-            JSONObject().put("client_id", clientId).put("redirect_uri", clientId)
-                .put("handler", JSONArray().put("homeassistant").put(JSONObject.NULL)),
-        )
-        val flowId = flow.optString("flow_id").ifEmpty { throw HaFailure.Unreachable() }
+    suspend fun signIn(addresses: List<String>, user: String, password: String, clientName: String): HaSession {
+        var failure: HaFailure = HaFailure.Unreachable()
+        for (address in addresses) {
+            val flowId = try {
+                openSignIn(address)
+            } catch (e: HaFailure) {
+                // Home Assistant turning this device away says more than the other port not answering.
+                if (failure !is HaFailure.Refused) failure = e
+                continue
+            }
+            return finishSignIn(address, flowId, user, password, clientName)
+        }
+        throw failure
+    }
+
+    /** Home Assistant takes an app's own web address as its id; its own address always passes. */
+    private fun clientIdFor(address: String) = "$address/"
+
+    /** Asks for a sign-in at [address], which only Home Assistant answers, and returns its id. */
+    private suspend fun openSignIn(address: String): String = postJson(
+        "$address/auth/login_flow",
+        JSONObject().put("client_id", clientIdFor(address)).put("redirect_uri", clientIdFor(address))
+            .put("handler", JSONArray().put("homeassistant").put(JSONObject.NULL)),
+    ).optString("flow_id").ifEmpty { throw HaFailure.Unreachable() }
+
+    private suspend fun finishSignIn(address: String, flowId: String, user: String, password: String, clientName: String): HaSession {
+        val clientId = clientIdFor(address)
         val step = postJson(
             "$address/auth/login_flow/$flowId",
             JSONObject().put("client_id", clientId).put("username", user).put("password", password),
@@ -178,7 +206,7 @@ class HaSocket internal constructor(private val token: String) : WebSocketListen
     @Volatile private var socket: WebSocket? = null
 
     internal suspend fun open(http: OkHttpClient, address: String) {
-        // The address was checked when it was typed (haAddress); a damaged stored one is just unreachable.
+        // The address was checked when it was typed (haAddresses); a damaged stored one is just unreachable.
         val url = "$address/api/websocket".toHttpUrlOrNull() ?: throw HaFailure.Unreachable()
         socket = http.newWebSocket(Request.Builder().url(url).build(), this)
         try {
