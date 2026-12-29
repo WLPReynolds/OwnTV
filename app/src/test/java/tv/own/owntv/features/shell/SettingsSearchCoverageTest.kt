@@ -158,6 +158,8 @@ class SettingsSearchCoverageTest {
         // Slightly Good TV: the titles of a playlist's own popups (Export lists, Import edits,
         // Download content now) — actions on one playlist, like Re-sync and Test above.
         "fork_lists_export_title", "fork_lists_import_title", "fork_download_content_title",
+        // The Home Assistant sign-in popup; the row that opens it has its own search entry.
+        "fork_doorbell_sign_in_title",
     )
 
     @Test
