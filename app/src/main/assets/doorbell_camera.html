@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!-- The doorbell camera's picture (DoorbellCamera.kt). A WebRTC viewer and nothing else: the app talks to
+     Home Assistant and passes the offer, the answer and the candidates through the `app` bridge. -->
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<script>
+  var video = document.getElementById('v');
+  var pc = null, early = [], shown = false, over = false;
+
+  function fail(why) { if (!over) { over = true; app.failed(String(why)); } }
+  function show() {
+    if (shown || over || !video.videoWidth) return;
+    shown = true;
+    app.playing(video.videoWidth, video.videoHeight);
+  }
+
+  function begin(config) {
+    try {
+      pc = new RTCPeerConnection(config.configuration || {});
+      if (config.dataChannel) pc.createDataChannel(config.dataChannel);
+      // Ring expects both to be asked for; the sound is never played.
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.ontrack = function (e) {
+        if (e.track.kind !== 'video') return;
+        video.srcObject = new MediaStream([e.track]);
+        // The first real frame, not merely a connected track.
+        if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(show);
+        else video.addEventListener('playing', show);
+        video.play().catch(function () {});
+      };
+      pc.onicecandidate = function (e) {
+        if (e.candidate && e.candidate.candidate) app.candidate(JSON.stringify(e.candidate.toJSON()));
+      };
+      pc.onconnectionstatechange = function () {
+        if (pc.connectionState === 'failed' || pc.connectionState === 'closed') fail(pc.connectionState);
+      };
+      pc.createOffer()
+        .then(function (offer) { return pc.setLocalDescription(offer); })
+        .then(function () { app.offer(pc.localDescription.sdp); })
+        .catch(fail);
+    } catch (e) { fail(e); }
+  }
+
+  function answer(sdp) {
+    pc.setRemoteDescription({ type: 'answer', sdp: sdp }).then(function () {
+      var waiting = early; early = [];
+      waiting.forEach(add);
+    }).catch(fail);
+  }
+
+  function candidate(c) { if (pc.remoteDescription) add(c); else early.push(c); }
+
+  function add(c) {
+    if (c.sdpMid == null && c.sdpMLineIndex == null) c.sdpMLineIndex = 0;
+    pc.addIceCandidate(c).catch(function () {});
+  }
+
+  function finish() { over = true; if (pc) pc.close(); video.srcObject = null; }
+</script>
+</body>
+</html>

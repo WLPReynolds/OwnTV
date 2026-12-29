@@ -86,4 +86,52 @@ The playlist refreshes now.</string>
     <string name="fork_set_number_type" translatable="false">Type a number…</string>
     <string name="fork_set_number_save" translatable="false">Save as %1$d</string>
     <string name="fork_set_number_reset" translatable="false">Use the TV\'s number</string>
+    <!-- Settings › App › Doorbell, and the alert itself (features/doorbell). -->
+    <string name="fork_doorbell" translatable="false">Doorbell</string>
+    <string name="fork_doorbell_alert" translatable="false">Someone\'s at the door</string>
+    <string name="fork_doorbell_connecting" translatable="false">Connecting to the camera…</string>
+    <string name="fork_doorbell_line" translatable="false">An alert when somebody presses the doorbell</string>
+    <string name="fork_doorbell_keywords" translatable="false">doorbell ring home assistant camera alert banner</string>
+    <string name="fork_doorbell_mode" translatable="false">When the doorbell rings</string>
+    <string name="fork_doorbell_mode_help" translatable="false">What this device shows, top right, over whatever is on in the app. Each device has its own setting.</string>
+    <string name="fork_doorbell_mode_banner" translatable="false">Banner</string>
+    <string name="fork_doorbell_mode_camera" translatable="false">Banner and camera</string>
+    <string name="fork_doorbell_banner_time" translatable="false">Show the banner for</string>
+    <string name="fork_doorbell_banner_time_help" translatable="false">How long the banner stays when there is no camera picture. Back closes it sooner.</string>
+    <string name="fork_doorbell_camera_time" translatable="false">Show the camera for</string>
+    <string name="fork_doorbell_camera_time_help" translatable="false">How long the camera picture stays. Back closes it sooner.</string>
+    <string name="fork_doorbell_seconds" translatable="false">%1$d seconds</string>
+    <string name="fork_doorbell_chime" translatable="false">Play a chime</string>
+    <string name="fork_doorbell_chime_help" translatable="false">A short ding-dong over the programme\'s sound.</string>
+    <string name="fork_doorbell_ha" translatable="false">Home Assistant</string>
+    <string name="fork_doorbell_ha_help" translatable="false">The app hears the doorbell through Home Assistant on your home network, only while the app is open.</string>
+    <string name="fork_doorbell_which" translatable="false">Doorbell</string>
+    <string name="fork_doorbell_which_help" translatable="false">The doorbell to listen for.</string>
+    <string name="fork_doorbell_camera" translatable="false">Camera</string>
+    <string name="fork_doorbell_camera_help" translatable="false">The camera to show with Banner and camera. It has no sound.</string>
+    <string name="fork_doorbell_not_chosen" translatable="false">Not chosen</string>
+    <string name="fork_doorbell_reading" translatable="false">Reading…</string>
+    <string name="fork_doorbell_test" translatable="false">Test alert</string>
+    <string name="fork_doorbell_test_help" translatable="false">Shows the alert now, as it would look on this device.</string>
+    <string name="fork_doorbell_test_now" translatable="false">Show it</string>
+    <string name="fork_doorbell_sign_in_title" translatable="false">Sign in to Home Assistant</string>
+    <string name="fork_doorbell_sign_in_body" translatable="false">Use a Home Assistant user made for the TVs rather than your own, and not an administrator. The password is used once and not kept: this device gets its own access token, which you can remove from that user\'s profile in Home Assistant.</string>
+    <string name="fork_doorbell_sign_in" translatable="false">Sign in</string>
+    <string name="fork_doorbell_signing_in" translatable="false">Signing in…</string>
+    <string name="fork_doorbell_sign_out" translatable="false">Sign out</string>
+    <string name="fork_doorbell_address" translatable="false">Address</string>
+    <string name="fork_doorbell_address_example" translatable="false">192.168.1.20</string>
+    <string name="fork_doorbell_user" translatable="false">User name</string>
+    <string name="fork_doorbell_password" translatable="false">Password</string>
+    <string name="fork_doorbell_link_none" translatable="false">Not signed in</string>
+    <string name="fork_doorbell_link_signed_in" translatable="false">Signed in</string>
+    <string name="fork_doorbell_link_connecting" translatable="false">Connecting…</string>
+    <string name="fork_doorbell_link_connected" translatable="false">Connected</string>
+    <string name="fork_doorbell_link_refused" translatable="false">Sign in again</string>
+    <string name="fork_doorbell_link_unreachable" translatable="false">Can\'t reach it</string>
+    <string name="fork_doorbell_problem_address" translatable="false">That address doesn\'t look right. Try the number, such as 192.168.1.20.</string>
+    <string name="fork_doorbell_problem_unreachable" translatable="false">Couldn\'t reach Home Assistant at that address. Check it is on, and that a VPN on this device isn\'t blocking your home network.</string>
+    <string name="fork_doorbell_problem_refused" translatable="false">Home Assistant didn\'t accept that user name and password.</string>
+    <string name="fork_doorbell_problem_second_step" translatable="false">That user has two-step sign-in, which can\'t be used here. Make a separate user for the TVs.</string>
+    <string name="fork_doorbell_problem_none" translatable="false">Home Assistant didn\'t list a doorbell this user can see.</string>
 </resources>
