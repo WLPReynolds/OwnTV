@@ -100,7 +100,6 @@ The playlist refreshes now.</string>
     <string name="fork_doorbell_banner_time_help" translatable="false">How long the banner stays when there is no camera picture. Back closes it sooner.</string>
     <string name="fork_doorbell_camera_time" translatable="false">Show the camera for</string>
     <string name="fork_doorbell_camera_time_help" translatable="false">How long the camera picture stays. Back closes it sooner.</string>
-    <string name="fork_doorbell_seconds" translatable="false">%1$d seconds</string>
     <string name="fork_doorbell_chime" translatable="false">Play a chime</string>
     <string name="fork_doorbell_chime_help" translatable="false">A short ding-dong over the programme\'s sound.</string>
     <string name="fork_doorbell_ha" translatable="false">Home Assistant</string>

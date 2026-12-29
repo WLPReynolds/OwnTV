@@ -237,7 +237,7 @@ internal fun doorbellModeLabel(mode: DoorbellMode): String = stringResource(
 )
 
 @Composable
-private fun secondsLabel(seconds: Int): String = stringResource(R.string.fork_doorbell_seconds, seconds)
+private fun secondsLabel(seconds: Int): String = pluralStringResource(R.plurals.settings_nav_hide_after_seconds, seconds, seconds)
 
 @Composable
 private fun linkLabel(signedIn: Boolean, link: DoorbellLink): String = stringResource(
