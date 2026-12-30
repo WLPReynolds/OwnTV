@@ -7,6 +7,11 @@ import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -149,15 +155,24 @@ private fun DoorbellCard(alert: DoorbellAlert, monitor: DoorbellMonitor, screen:
             // The picture's own shape. One too tall for the square is shown whole, with black at its sides.
             Box(Modifier.weight(1f, fill = false).fillMaxWidth().height(width / alert.aspect.coerceIn(0.9f, 2f)).background(Color.Black), contentAlignment = Alignment.Center) {
                 DoorbellPictureView(alert.id, monitor)
-                if (alert.picture == DoorbellPicture.WAITING) {
-                    Text(
-                        stringResource(R.string.fork_doorbell_connecting),
-                        style = stageText(19, 600), color = Color.White.copy(alpha = 0.75f),
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (alert.picture == DoorbellPicture.WAITING) Connecting()
             }
         }
+    }
+}
+
+/** What the picture's place shows until the picture comes: a camera that slowly pulses, and the words. */
+@Composable
+private fun Connecting() {
+    val pulse = rememberInfiniteTransition()
+    val alpha by pulse.animateFloat(1f, 0.3f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.mpx)) {
+        OwnTVIcon(OwnTVIcon.VIDEO, stageAccent.accent, Modifier.size(56.mpx).graphicsLayer { this.alpha = alpha })
+        Text(
+            stringResource(R.string.fork_doorbell_connecting),
+            style = stageText(22, 600), color = Color.White,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
