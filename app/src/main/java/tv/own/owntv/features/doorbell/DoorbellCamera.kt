@@ -2,9 +2,11 @@ package tv.own.owntv.features.doorbell
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +29,7 @@ internal class DoorbellCamera(
     context: Context,
     private val socket: HaSocket,
     private val cameraId: String,
-    private val onPlaying: (aspect: Float) -> Unit,
+    private val onPlaying: () -> Unit,
     private val onFailed: (why: String) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -57,6 +59,10 @@ internal class DoorbellCamera(
                 fail("web view gone")
                 return true
             }
+        }
+        webChromeClient = object : WebChromeClient() {
+            // Otherwise the web view draws a big grey play symbol where the video is still to come.
+            override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         }
         loadUrl("file:///android_asset/doorbell_camera.html")
     }
@@ -145,7 +151,7 @@ internal class DoorbellCamera(
 
         @JavascriptInterface
         fun playing(width: Int, height: Int) {
-            scope.launch { if (!released && width > 0 && height > 0) onPlaying(width.toFloat() / height) }
+            scope.launch { if (!released && width > 0 && height > 0) onPlaying() }
         }
 
         @JavascriptInterface

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
@@ -129,44 +129,55 @@ private fun DoorbellCard(alert: DoorbellAlert, monitor: DoorbellMonitor, screen:
     val shape = RoundedCornerShape(20.mpx)
     val gap = 24.mpx
     val width = with(LocalDensity.current) { (screen.widthPixels / SQUARES_ACROSS).toDp() } - gap
-    val tallest = with(LocalDensity.current) { (screen.heightPixels / SQUARES_DOWN).toDp() } - gap
-    Column(
+    val height = with(LocalDensity.current) { (screen.heightPixels / SQUARES_DOWN).toDp() } - gap
+    Box(
         Modifier
             .padding(top = gap, end = gap)
             .width(width)
-            .heightIn(max = tallest)
             .clip(shape)
             .background(LocalStagePalette.current.page)
             .border(2.mpx, stageAccent.accent, shape),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.mpx, vertical = 18.mpx),
-            horizontalArrangement = Arrangement.spacedBy(14.mpx),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OwnTVIcon(OwnTVIcon.BELL, stageAccent.accent, Modifier.size(32.mpx))
-            Text(
-                stringResource(R.string.fork_doorbell_alert),
-                style = stageText(24, 700), color = StageColors.Text,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (alert.picture != DoorbellPicture.NONE) {
-            // The picture's own shape. One too tall for the square is shown whole, with black at its sides.
-            Box(Modifier.weight(1f, fill = false).fillMaxWidth().height(width / alert.aspect.coerceIn(0.9f, 2f)).background(Color.Black), contentAlignment = Alignment.Center) {
+        if (alert.picture == DoorbellPicture.NONE) {
+            Caption(StageColors.Text)
+        } else {
+            // One size from the first moment, whatever shape the picture turns out to be: it is shown whole,
+            // with black where it does not reach, and the words lie over its top.
+            Box(Modifier.fillMaxWidth().height(height).background(Color.Black)) {
                 DoorbellPictureView(alert.id, monitor)
                 if (alert.picture == DoorbellPicture.WAITING) Connecting()
+                Caption(Color.White, Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent))))
             }
         }
     }
 }
 
-/** What the picture's place shows until the picture comes: a camera that slowly pulses, and the words. */
+@Composable
+private fun Caption(color: Color, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 20.mpx, vertical = 18.mpx),
+        horizontalArrangement = Arrangement.spacedBy(14.mpx),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OwnTVIcon(OwnTVIcon.BELL, stageAccent.accent, Modifier.size(32.mpx))
+        Text(
+            stringResource(R.string.fork_doorbell_alert),
+            style = stageText(24, 700), color = color,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Covers the picture's place, web view and all, until the first real frame: a camera that slowly pulses, and the words. */
 @Composable
 private fun Connecting() {
     val pulse = rememberInfiniteTransition()
     val alpha by pulse.animateFloat(1f, 0.3f, infiniteRepeatable(tween(800), RepeatMode.Reverse))
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.mpx)) {
+    Column(
+        Modifier.fillMaxSize().background(Color.Black),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.mpx, Alignment.CenterVertically),
+    ) {
         OwnTVIcon(OwnTVIcon.VIDEO, stageAccent.accent, Modifier.size(56.mpx).graphicsLayer { this.alpha = alpha })
         Text(
             stringResource(R.string.fork_doorbell_connecting),
@@ -184,7 +195,7 @@ private fun DoorbellPictureView(id: Long, monitor: DoorbellMonitor) {
             runCatching {
                 DoorbellCamera(
                     activity, socket, monitor.cameraId,
-                    onPlaying = { aspect -> monitor.onPicturePlaying(id, aspect) },
+                    onPlaying = { monitor.onPicturePlaying(id) },
                     onFailed = { why -> monitor.onPictureFailed(id, why) },
                 )
             }.getOrNull()

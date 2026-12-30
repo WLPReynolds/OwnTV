@@ -23,8 +23,8 @@ enum class DoorbellLink { OFF, CONNECTING, CONNECTED, REFUSED, UNREACHABLE }
 
 enum class DoorbellPicture { NONE, WAITING, PLAYING }
 
-/** The alert on screen. [aspect] is the camera picture's shape, once it is known. */
-data class DoorbellAlert(val id: Long, val picture: DoorbellPicture, val aspect: Float = 16f / 9f)
+/** The alert on screen. */
+data class DoorbellAlert(val id: Long, val picture: DoorbellPicture)
 
 /**
  * Listens for the doorbell while the app is on screen, and runs the alert: how long it stays, and what
@@ -143,8 +143,8 @@ class DoorbellMonitor(private val store: DoorbellStore, private val client: Home
         _alert.value = null
     }
 
-    fun onPicturePlaying(id: Long, aspect: Float) {
-        _alert.value = _alert.value?.takeIf { it.id == id }?.copy(picture = DoorbellPicture.PLAYING, aspect = aspect) ?: _alert.value
+    fun onPicturePlaying(id: Long) {
+        _alert.value = _alert.value?.takeIf { it.id == id }?.copy(picture = DoorbellPicture.PLAYING) ?: _alert.value
     }
 
     fun onPictureFailed(id: Long, why: String) {
