@@ -1,6 +1,7 @@
 package tv.own.owntv.features.doorbell
 
 import android.graphics.PixelFormat
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,7 +69,7 @@ fun DoorbellOverlay(activity: ComponentActivity) {
     // Where Back does not arrive as a key (Android 16's back gesture); otherwise MainActivity takes the key.
     BackHandler { monitor.dismiss() }
     key(shown.id) {
-        AlertWindow(activity) { DoorbellCard(shown, monitor) }
+        AlertWindow(activity) { DoorbellCard(shown, monitor, activity.resources.displayMetrics) }
     }
 }
 
@@ -112,33 +114,40 @@ private fun AlertWindow(activity: ComponentActivity, content: @Composable () -> 
     }
 }
 
+/**
+ * Fills the top right square of a screen cut four across and three down, gap to the edges included. The
+ * square is measured on the screen itself, so the app's zoom changes the text in it but not its size.
+ */
 @Composable
-private fun DoorbellCard(alert: DoorbellAlert, monitor: DoorbellMonitor) {
-    val shape = RoundedCornerShape(24.mpx)
+private fun DoorbellCard(alert: DoorbellAlert, monitor: DoorbellMonitor, screen: DisplayMetrics) {
+    val shape = RoundedCornerShape(20.mpx)
+    val gap = 24.mpx
+    val width = with(LocalDensity.current) { (screen.widthPixels / SQUARES_ACROSS).toDp() } - gap
+    val tallest = with(LocalDensity.current) { (screen.heightPixels / SQUARES_DOWN).toDp() } - gap
     Column(
         Modifier
-            .padding(top = 40.mpx, end = 40.mpx)
-            .width(CARD_WIDTH.mpx)
+            .padding(top = gap, end = gap)
+            .width(width)
+            .heightIn(max = tallest)
             .clip(shape)
             .background(LocalStagePalette.current.page)
             .border(2.mpx, stageAccent.accent, shape),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 26.mpx, vertical = 22.mpx),
-            horizontalArrangement = Arrangement.spacedBy(18.mpx),
+            Modifier.fillMaxWidth().padding(horizontal = 20.mpx, vertical = 18.mpx),
+            horizontalArrangement = Arrangement.spacedBy(14.mpx),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OwnTVIcon(OwnTVIcon.BELL, stageAccent.accent, Modifier.size(38.mpx))
+            OwnTVIcon(OwnTVIcon.BELL, stageAccent.accent, Modifier.size(32.mpx))
             Text(
                 stringResource(R.string.fork_doorbell_alert),
-                style = stageText(26, 700), color = StageColors.Text,
+                style = stageText(24, 700), color = StageColors.Text,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
         if (alert.picture != DoorbellPicture.NONE) {
-            // The picture's own shape, kept within what fits beside a programme.
-            val height = CARD_WIDTH / alert.aspect.coerceIn(0.9f, 2f)
-            Box(Modifier.fillMaxWidth().height(height.mpx).background(Color.Black), contentAlignment = Alignment.Center) {
+            // The picture's own shape. One too tall for the square is shown whole, with black at its sides.
+            Box(Modifier.weight(1f, fill = false).fillMaxWidth().height(width / alert.aspect.coerceIn(0.9f, 2f)).background(Color.Black), contentAlignment = Alignment.Center) {
                 DoorbellPictureView(alert.id, monitor)
                 if (alert.picture == DoorbellPicture.WAITING) {
                     Text(
@@ -173,5 +182,5 @@ private fun DoorbellPictureView(id: Long, monitor: DoorbellMonitor) {
     AndroidView(factory = { camera.view }, modifier = Modifier.fillMaxSize(), onRelease = { camera.release() })
 }
 
-/** In design pixels, of the screen's 1920: about a third. */
-private const val CARD_WIDTH = 600
+private const val SQUARES_ACROSS = 4
+private const val SQUARES_DOWN = 3
