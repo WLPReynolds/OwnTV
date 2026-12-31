@@ -143,6 +143,9 @@ open class MainActivity : ComponentActivity() {
     private val visibility: tv.own.owntv.core.player.PlaybackVisibilityWatch by inject()
     private val pip: tv.own.owntv.features.pip.PictureInPicture by inject()
     private val handOff: tv.own.owntv.features.pip.AppHandOff by inject()
+    private val doorbell: tv.own.owntv.features.doorbell.DoorbellMonitor by inject()
+    /** Back closed the doorbell alert: the rest of that same press is not for the screen below. */
+    private var backTakenByDoorbell = false
     // Activity-scoped: the same instance Compose retrieves via koinViewModel() inside setContent.
     private val shellViewModel: ShellViewModel by viewModel()
     // The sole locale authority (SharedPreferences-backed; see docs/internationalization.md 0b).
@@ -233,6 +236,17 @@ open class MainActivity : ComponentActivity() {
         if (worthNoting && event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             tunerNote("key ${android.view.KeyEvent.keyCodeToString(event.keyCode)}")
         }
+        if (code == android.view.KeyEvent.KEYCODE_BACK) {
+            val down = event.action == android.view.KeyEvent.ACTION_DOWN
+            if (down && event.repeatCount == 0) {
+                backTakenByDoorbell = doorbell.alert.value != null
+                if (backTakenByDoorbell) doorbell.dismiss()
+            }
+            if (backTakenByDoorbell) {
+                if (!down) backTakenByDoorbell = false
+                return true
+            }
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -251,6 +265,7 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         tunerNote("activity: stop")
         super.onStop()
+        doorbell.stop()
         MemTrimLog.log("onStop")
         // A picture-in-picture window only pauses the activity, so playback there never reaches this.
         if (!isChangingConfigurations) visibility.activityStopped()
@@ -297,6 +312,7 @@ open class MainActivity : ComponentActivity() {
         super.onStart()
         // Paired with onStop (see [onVisibility]); notably the TV screensaver, which kicks in during a long pause.
         visibility.activityStarted()
+        doorbell.start()
         // Staleness-based auto refresh on resume (interval modes only — STARTUP is cold-start only). The
         // ViewModel throttles this internally so a quick toggle doesn't re-run the check.
         shellViewModel.checkAutoRefresh(includeStartup = false)
@@ -649,6 +665,7 @@ open class MainActivity : ComponentActivity() {
                             else -> Unit
                         }
                         } // end foreground Box (above the background layer)
+                        tv.own.owntv.features.doorbell.DoorbellOverlay(this@MainActivity)
                     }
                     } // end LocalizedContent
                 }

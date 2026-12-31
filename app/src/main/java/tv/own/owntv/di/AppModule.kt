@@ -14,6 +14,10 @@ import tv.own.owntv.features.categorylock.CategoryLockViewModel
 import tv.own.owntv.features.customize.CustomizeItemsViewModel
 import tv.own.owntv.features.customize.CustomizeViewModel
 import tv.own.owntv.features.settings.lock.SettingsPinViewModel
+import tv.own.owntv.features.doorbell.DoorbellMonitor
+import tv.own.owntv.features.doorbell.DoorbellSettingsViewModel
+import tv.own.owntv.features.doorbell.DoorbellStore
+import tv.own.owntv.features.doorbell.HomeAssistantClient
 import tv.own.owntv.features.downloads.DownloadsViewModel
 import tv.own.owntv.features.recordings.RecordingsViewModel
 import tv.own.owntv.features.epg.EpgViewModel
@@ -71,6 +75,11 @@ val appModule = module {
     singleOf(::SportsPlayback)
     // Picture-in-picture when leaving the app: one instance shared by the activity and the shell.
     singleOf(::PictureInPicture)
+    // The doorbell alert (Settings › App › Doorbell): idle until this device is signed in to Home Assistant.
+    singleOf(::DoorbellStore)
+    single { HomeAssistantClient() }
+    singleOf(::DoorbellMonitor)
+    viewModelOf(::DoorbellSettingsViewModel)
     // Process-long scope for work that must outlive the screen that started it (a first-run restore).
     single<kotlinx.coroutines.CoroutineScope> {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)

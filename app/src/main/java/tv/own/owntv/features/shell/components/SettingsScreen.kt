@@ -69,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import androidx.tv.material3.Text
 import tv.own.owntv.R
 import tv.own.owntv.features.customize.CustomizeScreen
@@ -106,7 +107,7 @@ import tv.own.owntv.ui.theme.primary
 
 internal enum class TileTone { PRIMARY, SECONDARY, TERTIARY }
 
-private enum class SettingsTab { ROOT, LANGUAGE, SOURCES, EPG, BACKUP, LOCAL_SYNC, CUSTOMIZE, HOME, NETWORK, DNS, METADATA, THEINTRODB, OPEN_SUBTITLES, WEATHER, CH_NAV, PANEL_WIDTH, GUIDE_WIDTH, GLASS_EFFECT, CONTENT_MENUS, FONTS, BROWSING, SUBTITLE_STYLE, SPORTS }
+private enum class SettingsTab { ROOT, LANGUAGE, SOURCES, EPG, BACKUP, LOCAL_SYNC, CUSTOMIZE, HOME, NETWORK, DNS, METADATA, THEINTRODB, OPEN_SUBTITLES, WEATHER, CH_NAV, PANEL_WIDTH, GUIDE_WIDTH, GLASS_EFFECT, CONTENT_MENUS, FONTS, BROWSING, SUBTITLE_STYLE, SPORTS, DOORBELL }
 
 @Composable
 private fun epgShiftLabel(minutes: Int): String {
@@ -428,9 +429,9 @@ fun SettingsScreen(
         SettingsTab.NETWORK -> { tv.own.owntv.features.settings.NetworkSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.DNS -> { tv.own.owntv.features.settings.DnsSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.METADATA -> { tv.own.owntv.features.settings.MetadataSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.THEINTRODB -> { tv.own.owntv.features.settings.TheIntroDbSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.OPEN_SUBTITLES -> { tv.own.owntv.features.settings.OpenSubtitlesAccountScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
-        SettingsTab.WEATHER -> { tv.own.owntv.features.settings.WeatherSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
+        // Together and out of line, so the fork's Doorbell page adds nothing to this function's size.
+        SettingsTab.THEINTRODB, SettingsTab.OPEN_SUBTITLES, SettingsTab.WEATHER, SettingsTab.DOORBELL ->
+            PlainSubScreen(tab, onBack = { tab = SettingsTab.ROOT }, modifier = modifier)
         SettingsTab.CH_NAV -> { tv.own.owntv.features.settings.ChNavSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
         SettingsTab.CONTENT_MENUS -> { tv.own.owntv.features.settings.ContentMenuSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
             SettingsTab.PANEL_WIDTH -> { tv.own.owntv.features.settings.PanelWidthSettingsScreen(onBack = { tab = SettingsTab.ROOT }, modifier = modifier) }
@@ -775,6 +776,7 @@ fun SettingsScreen(
             focus = rowFocus.getValue(SettingsTab.SPORTS),
             onClick = { open(SettingsTab.SPORTS) },
         ),
+        doorbellRootRow(rowFocus.getValue(SettingsTab.DOORBELL)) { open(SettingsTab.DOORBELL) },
         RootRow(
             tabRowKey(SettingsTab.LANGUAGE), TileTone.PRIMARY, OwnTVIcon.LANGUAGE,
             heading = stringResource(R.string.settings_group_app),
@@ -1118,6 +1120,7 @@ fun SettingsScreen(
                 chipTone = if (verifyMpv) TileTone.PRIMARY else TileTone.SECONDARY, showChevron = false,
             ) { settingsVm.setVerifyMpvCertificates(!verifyMpv) },
             SettingsSearchEntry(stringResource(R.string.settings_group_app), stringResource(R.string.sports_title), stringResource(R.string.sports_leagues), OwnTVIcon.SPORTS, TileTone.PRIMARY) { open(SettingsTab.SPORTS) },
+            doorbellSearchEntry(stringResource(R.string.fork_doorbell)) { open(SettingsTab.DOORBELL) },
             // Settings inside a sub-screen, by their own names (kept out of line: this function is at the JVM size limit).
             *subScreenSearchEntries { t -> open(t) }.toTypedArray(),
             SettingsSearchEntry(stringResource(R.string.settings_group_app), stringResource(R.string.settings_app_startup), stringResource(R.string.settings_search_keywords_startup), OwnTVIcon.POWER, TileTone.SECONDARY,
@@ -1516,6 +1519,39 @@ private fun navigationRootRow(settingsVm: SettingsViewModel, focus: FocusRequest
         onClick = onClick,
     )
 }
+
+/** The pages that need nothing from [SettingsScreen] but the way back, kept out of it for its size. */
+@Composable
+private fun PlainSubScreen(tab: SettingsTab, onBack: () -> Unit, modifier: Modifier) {
+    when (tab) {
+        SettingsTab.THEINTRODB -> tv.own.owntv.features.settings.TheIntroDbSettingsScreen(onBack = onBack, modifier = modifier)
+        SettingsTab.OPEN_SUBTITLES -> tv.own.owntv.features.settings.OpenSubtitlesAccountScreen(onBack = onBack, modifier = modifier)
+        SettingsTab.WEATHER -> tv.own.owntv.features.settings.WeatherSettingsScreen(onBack = onBack, modifier = modifier)
+        SettingsTab.DOORBELL -> tv.own.owntv.features.settings.DoorbellSettingsScreen(onBack = onBack, modifier = modifier)
+        else -> Unit
+    }
+}
+
+/** The App group's Doorbell row, showing what this device does when it rings. */
+@Composable
+private fun doorbellRootRow(focus: FocusRequester, onClick: () -> Unit): RootRow {
+    val config by koinInject<tv.own.owntv.features.doorbell.DoorbellStore>().config.collectAsStateWithLifecycle()
+    return RootRow(
+        tabRowKey(SettingsTab.DOORBELL), TileTone.PRIMARY, OwnTVIcon.BELL,
+        title = stringResource(R.string.fork_doorbell),
+        desc = stringResource(R.string.fork_doorbell_line),
+        chip = if (config.session == null) stringResource(R.string.fork_doorbell_link_none)
+            else tv.own.owntv.features.settings.doorbellModeLabel(config.mode),
+        focus = focus,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun doorbellSearchEntry(title: String, onClick: () -> Unit) = SettingsSearchEntry(
+    stringResource(R.string.settings_app_group), title, stringResource(R.string.fork_doorbell_keywords),
+    OwnTVIcon.BELL, TileTone.PRIMARY, onClick = onClick,
+)
 
 /** The Navigation row's settings-search entry (see [navigationRootRow]). */
 @Composable
@@ -2507,6 +2543,14 @@ private fun subScreenSearchEntries(open: (SettingsTab) -> Unit): List<SettingsSe
         SettingsSearchEntry(stringResource(R.string.settings_group_content_metadata), stringResource(R.string.player_subtitles_search_language), stringResource(R.string.settings_search_keywords_subtitle_appearance), OwnTVIcon.SUBTITLE, TileTone.SECONDARY) { open(SettingsTab.OPEN_SUBTITLES) },
         SettingsSearchEntry(stringResource(R.string.settings_group_content_metadata), stringResource(R.string.player_subtitles_filter_title), stringResource(R.string.settings_search_keywords_subtitle_appearance), OwnTVIcon.SUBTITLE, TileTone.SECONDARY) { open(SettingsTab.OPEN_SUBTITLES) },
         SettingsSearchEntry(stringResource(R.string.settings_group_content_metadata), stringResource(R.string.player_subtitles_stay_signed_in), stringResource(R.string.settings_search_keywords_subtitle_appearance), OwnTVIcon.SUBTITLE, TileTone.SECONDARY) { open(SettingsTab.OPEN_SUBTITLES) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_mode), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_banner_time), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_camera_time), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_chime), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_ha), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_which), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_camera), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
+        SettingsSearchEntry(stringResource(R.string.fork_doorbell), stringResource(R.string.fork_doorbell_test), stringResource(R.string.fork_doorbell_keywords), OwnTVIcon.BELL, TileTone.SECONDARY) { open(SettingsTab.DOORBELL) },
 )
 
 /** The list key of the row that opens [tab], so a Back from that sub-screen can find its index. */
