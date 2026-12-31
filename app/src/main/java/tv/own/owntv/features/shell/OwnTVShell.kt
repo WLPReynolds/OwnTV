@@ -1133,7 +1133,7 @@ fun OwnTVShell(
     // handler — HUD hide, search clear, dialog dismiss, direct-tune cancel — behaves exactly as before.
     val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     var backHoldJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var backLongFired by remember { mutableStateOf(false) }
+    val backHold = remember { tv.own.owntv.player.BackHoldTracker() }
     var shortcutKeyCode by remember { mutableIntStateOf(android.view.KeyEvent.KEYCODE_UNKNOWN) }
     var shortcutLongFired by remember { mutableStateOf(false) }
     var shortcutHoldJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -1142,6 +1142,7 @@ fun OwnTVShell(
     val guideHoldBack = playerMode == PlayerMode.NONE &&
         (selectedSection == MainSection.EPG || selectedSection == MainSection.FAVOURITES || selectedSection == MainSection.SATELLITE)
     val longPressBackArmed = (playerMode == PlayerMode.MINI || guideHoldBack) && !showExit && !showAvatarPicker && !showPlaylistPicker
+    val onBackHeld: () -> Unit = { if (guideHoldBack) epgVm.requestWatchPane() else toggleNowPlayingFocus() }
     // Media keys (the third way in) act on the docked window wherever focus is — but only if nothing nearer
     // claimed them first, which is why this is a bubbling handler: a focused browse list still gets its
     // CH+/CH− paging, and the full-screen HUD still owns zapping.
@@ -1165,24 +1166,28 @@ fun OwnTVShell(
                     if (railHasFocus) railFocused = true
                 }
                 if (e.key != Key.Back) return@onPreviewKeyEvent false
+                val hdmi = tv.own.owntv.player.isHdmiKey(e.nativeKeyEvent)
+                val at = e.nativeKeyEvent.eventTime
+                // Consumed ONLY when the hold has acted, so Back isn't run twice.
                 when (e.type) {
                     KeyEventType.KeyDown -> {
-                        if (longPressBackArmed && backHoldJob == null) {
-                            backLongFired = false
+                        val result = backHold.onDown(hdmi, longPressBackArmed, at)
+                        if (result == tv.own.owntv.player.BackHoldResult.START) {
+                            backHoldJob?.cancel()
                             backHoldJob = scope.launch {
-                                kotlinx.coroutines.delay(600)
-                                backLongFired = true
-                                if (guideHoldBack) epgVm.requestWatchPane() else toggleNowPlayingFocus()
+                                kotlinx.coroutines.delay(backHold.holdMs(hdmi))
+                                backHold.onHeld(hdmi)
+                                onBackHeld()
                             }
                         }
-                        false
+                        result == tv.own.owntv.player.BackHoldResult.SWALLOW
                     }
                     KeyEventType.KeyUp -> {
                         backHoldJob?.cancel()
                         backHoldJob = null
-                        val fired = backLongFired
-                        backLongFired = false
-                        fired // consume ONLY when the long-press already acted, so Back isn't run twice
+                        val result = backHold.onUp(hdmi, at)
+                        if (result == tv.own.owntv.player.BackHoldResult.FIRE) onBackHeld()
+                        result != tv.own.owntv.player.BackHoldResult.PASS
                     }
                     else -> false
                 }
@@ -1247,6 +1252,16 @@ fun OwnTVShell(
                 if (e.key == Key.Back) {
                     if (e.type == KeyEventType.KeyUp && !e.nativeKeyEvent.isCanceled) backDispatcher?.onBackPressed()
                     return@onKeyEvent backDispatcher != null
+                }
+                // Play/Pause in a guide does what holding Back does, for a remote whose held Back never
+                // gets here (a TV that keeps it for itself). Not PLAY alone from this device: the system
+                // sends that by itself after the television comes back.
+                if (guideHoldBack && longPressBackArmed && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 &&
+                    (e.key == Key.MediaPlayPause || e.key == Key.MediaPause ||
+                        (e.key == Key.MediaPlay && tv.own.owntv.player.isHdmiKey(e.nativeKeyEvent)))
+                ) {
+                    epgVm.requestWatchPane()
+                    return@onKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown || playerMode != PlayerMode.MINI) return@onKeyEvent false
                 when (e.key) {
