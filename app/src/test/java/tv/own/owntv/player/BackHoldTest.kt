@@ -1,7 +1,6 @@
 package tv.own.owntv.player
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import tv.own.owntv.player.BackHoldResult.FIRE
 import tv.own.owntv.player.BackHoldResult.PASS
@@ -13,7 +12,7 @@ class BackHoldTest {
 
     @Test
     fun `the device's own remote keeps its 600 ms and a release never acts by itself`() {
-        assertEquals(600L, t.holdMs(hdmi = false))
+        assertEquals(600L, BACK_HOLD_MS)
         assertEquals(START, t.onDown(hdmi = false, armed = true, atMs = 0))
         assertEquals(PASS, t.onDown(hdmi = false, armed = true, atMs = 50)) // key repeat
         assertEquals(PASS, t.onUp(hdmi = false, atMs = 590))
@@ -29,10 +28,16 @@ class BackHoldTest {
     }
 
     @Test
-    fun `HDMI - a hold is reached before Android lets go of the key at 550 ms`() {
-        assertTrue(t.holdMs(hdmi = true) < 550)
+    fun `HDMI - a key never repeated that Android lets go of at 550 ms was held`() {
         assertEquals(START, t.onDown(hdmi = true, armed = true, atMs = 0))
-        assertEquals(FIRE, t.onUp(hdmi = true, atMs = 550)) // the timer had not run yet
+        assertEquals(FIRE, t.onUp(hdmi = true, atMs = 550))
+    }
+
+    @Test
+    fun `HDMI - a TV that repeats a held key keeps the 600 ms`() {
+        t.onDown(hdmi = true, armed = true, atMs = 0)
+        assertEquals(PASS, t.onDown(hdmi = true, armed = true, atMs = 400))
+        assertEquals(PASS, t.onUp(hdmi = true, atMs = 580))
     }
 
     @Test

@@ -3,15 +3,16 @@ package tv.own.owntv.player
 import android.view.InputDevice
 import android.view.KeyEvent
 
-/** How long Back must be held on the box's own remote (or the TV's, for an app on the TV itself). */
+/** How long Back must be held, from its first KeyDown. */
 const val BACK_HOLD_MS = 600L
 
 /**
- * The same for Back sent over HDMI by the television's remote (HDMI-CEC). Android lets go of such a key
- * by itself 550 ms after the last message from the TV (HdmiCecLocalDevice.FOLLOWER_SAFETY_TIMEOUT), so on
- * a TV that doesn't repeat a held key, a 600 ms hold can never be reached.
+ * Back sent over HDMI by the television's remote (HDMI-CEC): Android lets go of such a key by itself
+ * 550 ms after the TV's last message (HdmiCecLocalDevice.FOLLOWER_SAFETY_TIMEOUT). A TV that repeats a
+ * held key reaches [BACK_HOLD_MS] as any remote does; for one that doesn't, a release this late, with no
+ * repeat before it, is a key still held.
  */
-const val BACK_HOLD_HDMI_MS = 450L
+const val BACK_HOLD_UNREPEATED_MS = 500L
 
 /** After a hold over HDMI has acted, further Backs closer together than this belong to the same hold. */
 const val BACK_HOLD_HDMI_TAIL_MS = 700L
@@ -45,8 +46,7 @@ class BackHoldTracker {
     private var firedOverHdmi = false
     private var lastAt = NONE
     private var pressSwallowed = false
-
-    fun holdMs(hdmi: Boolean): Long = if (hdmi) BACK_HOLD_HDMI_MS else BACK_HOLD_MS
+    private var repeated = false
 
     /** The timer ran out with the key still down. */
     fun onHeld(hdmi: Boolean) {
@@ -61,10 +61,14 @@ class BackHoldTracker {
             pressSwallowed = true
             return BackHoldResult.SWALLOW
         }
-        if (downAt != NONE || fired) return BackHoldResult.PASS
+        if (downAt != NONE || fired) {
+            repeated = true
+            return BackHoldResult.PASS
+        }
         firedOverHdmi = false
         if (!armed) return BackHoldResult.PASS
         downAt = atMs
+        repeated = false
         return BackHoldResult.START
     }
 
@@ -78,7 +82,7 @@ class BackHoldTracker {
         pressSwallowed = false
         return when {
             acted || swallowed -> BackHoldResult.SWALLOW
-            hdmi && from != NONE && atMs - from >= BACK_HOLD_HDMI_MS -> {
+            hdmi && !repeated && from != NONE && atMs - from >= BACK_HOLD_UNREPEATED_MS -> {
                 firedOverHdmi = true
                 BackHoldResult.FIRE
             }

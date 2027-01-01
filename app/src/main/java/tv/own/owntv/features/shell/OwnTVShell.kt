@@ -1175,7 +1175,7 @@ fun OwnTVShell(
                         if (result == tv.own.owntv.player.BackHoldResult.START) {
                             backHoldJob?.cancel()
                             backHoldJob = scope.launch {
-                                kotlinx.coroutines.delay(backHold.holdMs(hdmi))
+                                kotlinx.coroutines.delay(tv.own.owntv.player.BACK_HOLD_MS)
                                 backHold.onHeld(hdmi)
                                 onBackHeld()
                             }
@@ -1252,16 +1252,6 @@ fun OwnTVShell(
                 if (e.key == Key.Back) {
                     if (e.type == KeyEventType.KeyUp && !e.nativeKeyEvent.isCanceled) backDispatcher?.onBackPressed()
                     return@onKeyEvent backDispatcher != null
-                }
-                // Play/Pause in a guide does what holding Back does, for a remote whose held Back never
-                // gets here (a TV that keeps it for itself). Not PLAY alone from this device: the system
-                // sends that by itself after the television comes back.
-                if (guideHoldBack && longPressBackArmed && e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0 &&
-                    (e.key == Key.MediaPlayPause || e.key == Key.MediaPause ||
-                        (e.key == Key.MediaPlay && tv.own.owntv.player.isHdmiKey(e.nativeKeyEvent)))
-                ) {
-                    epgVm.requestWatchPane()
-                    return@onKeyEvent true
                 }
                 if (e.type != KeyEventType.KeyDown || playerMode != PlayerMode.MINI) return@onKeyEvent false
                 when (e.key) {
